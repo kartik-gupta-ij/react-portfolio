@@ -39,9 +39,12 @@ export function fbm(x: number, z: number) {
 }
 
 /** The slalom line the skier follows: x as a function of distance down the run. */
+/** Main turn rhythm of the slalom (radians per unit of distance). */
+export const TURN_FREQ = 0.045;
+
 export function trackX(z: number) {
   const d = -z;
-  return Math.sin(d * 0.045) * 11 + Math.sin(d * 0.013 + 1.3) * 6;
+  return Math.sin(d * TURN_FREQ) * 11 + Math.sin(d * 0.013 + 1.3) * 6;
 }
 
 /** Terrain height. The piste around the track is groomed smooth; it gets rougher further out. */

@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { ski, debug, lens } from '../scene/state';
+import { snowImpact } from './sound';
 
 /**
  * Snow thrown onto the camera lens, modelled on what snow does on cold glass:
@@ -19,7 +20,7 @@ type Core = { x: number; y: number; size: number; rot: number; sprite: HTMLCanva
 type Bead = { x: number; y: number; r: number; vy: number; pinned: number; trail: { x: number; y: number; t: number }[]; wander: number };
 type Splat = { core: Core; spatter: Spatter[]; age: number };
 
-const MAX_SPLATS = 14;
+const MAX_SPLATS = 30;
 const THREE_CLAMP = (v: number) => Math.min(1, Math.max(0, v));
 const MAX_BEADS = 140;
 
@@ -111,25 +112,47 @@ export function ScreenSnow({ active }: { active: boolean }) {
     const spawn = () => {
       const w = canvas.width;
       const h = canvas.height;
-      // Spray leaves the outside of the turn, so it hits that side of the lens and
-      // keeps travelling outward: spatter streaks point away from the screen centre.
+      // A sprinkle of fine powder, not a thrown clump: a scatter of tiny crystals with
+      // a few small clusters where grains piled up. It lands on the outside of the turn
+      // and spreads in the direction it was travelling.
       const side = Math.sign(ski.lean) || (Math.random() < 0.5 ? -1 : 1);
-      const x = w * (0.5 + side * (0.1 + Math.random() * 0.35));
-      const y = h * (0.3 + Math.random() * 0.55);
-      const dirAng = Math.atan2(y - h * 0.55, x - w * 0.5) + (Math.random() - 0.5) * 0.6;
-      const size = (70 + Math.random() * 130) * dpr * (0.7 + ski.carve * 0.5);
-      const spatter: Spatter[] = [];
-      const n = 25 + Math.floor(Math.random() * 45);
-      for (let i = 0; i < n; i++) {
-        // most spatter goes forward along the throw; some sprays sideways
-        const a = dirAng + (Math.random() - 0.5) * (Math.random() < 0.75 ? 1.1 : 3.6);
-        const d = size * (0.35 + Math.pow(Math.random(), 1.8) * 1.6);
-        const len = (2 + Math.random() * 10) * dpr * (d / size);
-        spatter.push({ x: x + Math.cos(a) * d, y: y + Math.sin(a) * d, len, w: (0.8 + Math.random() * 2.4) * dpr, ang: a, a: 0.6 + Math.random() * 0.4 });
+      const x = w * (0.5 + side * (0.08 + Math.random() * 0.36));
+      const y = h * (0.25 + Math.random() * 0.6);
+      const dirAng = Math.atan2(y - h * 0.55, x - w * 0.5) + (Math.random() - 0.5) * 0.8;
+      const spread = (60 + Math.random() * 120) * dpr;
+      const clusters = 2 + Math.floor(Math.random() * 3);
+      for (let k = 0; k < clusters; k++) {
+        const a = dirAng + (Math.random() - 0.5) * 1.6;
+        const d = Math.random() * spread * 0.5;
+        const size = (14 + Math.random() * 30) * dpr;
+        const spatter: Spatter[] = [];
+        const n = 30 + Math.floor(Math.random() * 50);
+        for (let i = 0; i < n; i++) {
+          const aa = dirAng + (Math.random() - 0.5) * (Math.random() < 0.7 ? 1.4 : 4.5);
+          const dd = Math.pow(Math.random(), 1.3) * spread;
+          spatter.push({
+            x: x + Math.cos(a) * d + Math.cos(aa) * dd,
+            y: y + Math.sin(a) * d + Math.sin(aa) * dd,
+            len: (0.6 + Math.random() * 3.5) * dpr,
+            w: (0.7 + Math.random() * 1.6) * dpr,
+            ang: aa,
+            a: 0.55 + Math.random() * 0.45,
+          });
+        }
+        const core: Core = {
+          x: x + Math.cos(a) * d,
+          y: y + Math.sin(a) * d,
+          size,
+          rot: Math.random() * Math.PI * 2,
+          sprite: sprites[Math.floor(Math.random() * sprites.length)],
+          age: 0,
+          life: 5 + Math.random() * 3,
+          shed: 0,
+        };
+        splats.push({ core, spatter, age: 0 });
+        if (splats.length > MAX_SPLATS) splats.shift();
       }
-      const core: Core = { x, y, size, rot: Math.random() * Math.PI * 2, sprite: sprites[Math.floor(Math.random() * sprites.length)], age: 0, life: 6 + Math.random() * 3, shed: 0 };
-      splats.push({ core, spatter, age: 0 });
-      if (splats.length > MAX_SPLATS) splats.shift();
+      snowImpact(Math.min(1, spread / (180 * dpr)), (x / w) * 2 - 1);
       debug.splatsTotal++;
     };
 
@@ -243,11 +266,11 @@ export function ScreenSnow({ active }: { active: boolean }) {
         ctx.drawImage(c.sprite, -size / 2, -size / 2, size, size);
         ctx.restore();
         if (melt > 0) {
-          c.shed += dt * (2 + c.size / (40 * dpr));
+          c.shed += dt * (0.8 + c.size / (30 * dpr));
           while (c.shed >= 1) {
             c.shed -= 1;
             const a = Math.PI * (0.15 + Math.random() * 0.7); // lower half
-            addBead(c.x + Math.cos(a) * size * 0.35, c.y + Math.sin(a) * size * 0.3, (1.6 + Math.random() * 3.4) * dpr);
+            addBead(c.x + Math.cos(a) * size * 0.35, c.y + Math.sin(a) * size * 0.3, (1.2 + Math.random() * 2.4) * dpr);
           }
         }
       }

@@ -6,6 +6,8 @@ import { Run } from './scene/Run';
 import { GATE_T, FINISH_T } from './scene/terrain';
 import { scroll } from './scroll';
 import { ScreenSnow } from './ui/ScreenSnow';
+import { debug } from './scene/state';
+import { setSound } from './ui/sound';
 import { chapters, profile, projects, skills, stats } from './content';
 
 /** Which overlay to show for a given run progress. */
@@ -66,6 +68,29 @@ function useInView(ref: React.RefObject<HTMLElement>) {
   return visible;
 }
 
+function SoundToggle() {
+  const [on, setOn] = useState(false);
+  return (
+    <button
+      type="button"
+      className={`sound-toggle ${on ? 'on' : ''}`}
+      aria-pressed={on}
+      aria-label={on ? 'Turn sound off' : 'Turn sound on'}
+      onClick={() => {
+        const next = !on;
+        setOn(next);
+        void setSound(next);
+      }}
+    >
+      <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M11 5 6 9H2v6h4l5 4V5z" />
+        {on ? <path d="M15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13" /> : <path d="m22 9-6 6M16 9l6 6" />}
+      </svg>
+      <span>Sound</span>
+    </button>
+  );
+}
+
 function Nav() {
   return (
     <nav className="nav">
@@ -75,13 +100,14 @@ function Nav() {
         <a href="#skills">Skills</a>
         <a href={profile.blog}>Blog</a>
         <a href="/Kartik_Gupta.pdf" target="_blank" rel="noreferrer" className="keep">Resume</a>
+        <SoundToggle />
         <a href={`mailto:${profile.email}`} className="nav-cta">Contact</a>
       </div>
     </nav>
   );
 }
 
-function Overlay({ t }: { t: number }) {
+function Overlay({ t, lap }: { t: number; lap: number }) {
   const stage = stageFor(t);
   return (
     <div className="overlay" aria-live="polite">
@@ -116,6 +142,7 @@ function Overlay({ t }: { t: number }) {
       </section>
 
       <ol className="rail" aria-label="Run progress">
+        {lap > 1 && <li className="lap">Lap {lap}</li>}
         {chapters.map((c, i) => (
           <li key={c.org} className={t >= GATE_T[i] - 0.075 ? 'passed' : ''}>
             <span className="dot" />
@@ -134,9 +161,36 @@ export default function App() {
   const stageVisible = useInView(trackRef);
   const [reduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
+  const [lap, setLap] = useState(1);
+  const [whiteout, setWhiteout] = useState(0);
+  const [rewinding, setRewinding] = useState(false);
+
   useEffect(() => {
     if (reduced) return;
-    const lenis = new Lenis({ lerp: 0.12 });
+    // Endless run: the page wraps from the bottom back to the top (and the other way),
+    // so the run starts again as the next lap on the same layout. No new content is
+    // created, so the page never grows or slows down.
+    const lenis = new Lenis({ lerp: 0.12, infinite: true, syncTouch: true });
+    let last = window.scrollY;
+    let rewindTimer = 0;
+    lenis.on('scroll', (l: Lenis) => {
+      const jump = l.scroll - last;
+      if (Math.abs(jump) > l.limit * 0.5) {
+        // wrapped: through a snow whiteout into the next (or previous) lap
+        setLap((n) => {
+          const next = Math.max(1, n + (jump < 0 ? 1 : -1));
+          debug.lap = next;
+          return next;
+        });
+        setWhiteout((k) => k + 1);
+      } else if (jump < -0.5) {
+        // going back up the hill: rewind look while the visitor scrolls upward
+        setRewinding(true);
+        window.clearTimeout(rewindTimer);
+        rewindTimer = window.setTimeout(() => setRewinding(false), 220);
+      }
+      last = l.scroll;
+    });
     let raf = 0;
     const loop = (time: number) => {
       lenis.raf(time);
@@ -145,6 +199,7 @@ export default function App() {
     raf = requestAnimationFrame(loop);
     return () => {
       cancelAnimationFrame(raf);
+      window.clearTimeout(rewindTimer);
       lenis.destroy();
     };
   }, [reduced]);
@@ -152,9 +207,10 @@ export default function App() {
   return (
     <>
       <Nav />
+      {whiteout > 0 && <div key={whiteout} className="whiteout" aria-hidden="true" />}
       <main id="top">
         <section ref={trackRef} className="track" aria-label="Career run">
-          <div className="stage">
+          <div className={`stage ${rewinding ? 'rewinding' : ''}`}>
             <Canvas
               shadows
               frameloop={stageVisible ? 'always' : 'never'}
@@ -167,7 +223,8 @@ export default function App() {
               </Suspense>
             </Canvas>
             <ScreenSnow active={stageVisible && !reduced} />
-            <Overlay t={t} />
+            <div className="rewind-overlay" aria-hidden="true"><span>◀◀ Rewind</span></div>
+            <Overlay t={t} lap={lap} />
           </div>
         </section>
 

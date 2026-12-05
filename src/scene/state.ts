@@ -31,6 +31,12 @@ export const debug = {
   treeTrisPerVariantSet: 0,
   envLoaded: false,
   skierModel: 'loading' as string,
+  /** Animation cycle position (0..1); driven by scroll position, not time. */
+  skierPhase: 0,
+  soundImpacts: 0,
+  skierRig: '',
+  lap: 1,
+  soundState: 'off' as string,
 };
 
 /** Test hook: queue snow hits on the lens without having to ride for them. */

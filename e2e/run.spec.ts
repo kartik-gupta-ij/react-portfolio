@@ -108,6 +108,60 @@ test.describe('ski run portfolio', () => {
     await page.screenshot({ path: `${shots}/${info.project.name}-04c-lens-melting.png` });
   });
 
+  test('skier pose follows scroll and holds still when scrolling stops', async ({ page }) => {
+    await page.waitForFunction(() => (window.__ski!.debug as { skierModel: string }).skierModel === 'skiing-lady', null, { timeout: 30_000 });
+    await scrollRunTo(page, 0.2);
+    await page.waitForFunction(() => Math.abs(window.__ski!.ski.t - 0.2) < 0.002, null, { timeout: 10_000 });
+    await page.waitForTimeout(800);
+    const phase = () => page.evaluate(() => (window.__ski!.debug as { skierPhase: number }).skierPhase);
+    const a = await phase();
+    await page.waitForTimeout(1500);
+    const b = await phase();
+    expect(Math.abs(b - a), 'pose frozen while the page is still').toBeLessThan(1e-6);
+    await scrollRunTo(page, 0.23);
+    await page.waitForFunction(() => Math.abs(window.__ski!.ski.t - 0.23) < 0.002, null, { timeout: 10_000 });
+    const c = await phase();
+    expect(Math.abs(c - b), 'pose advances when the skier moves').toBeGreaterThan(0.01);
+    // same place on the run gives the same pose: scrolling back reverses the motion
+    await scrollRunTo(page, 0.2);
+    await page.waitForFunction(() => Math.abs(window.__ski!.ski.t - 0.2) < 0.0005, null, { timeout: 10_000 });
+    const d = await phase();
+    expect(Math.abs(d - a)).toBeLessThan(0.02);
+  });
+
+  test('sound: off by default, toggle on, snow hitting the lens plays an impact', async ({ page }) => {
+    const btn = page.getByRole('button', { name: /turn sound on/i });
+    await expect(btn).toHaveAttribute('aria-pressed', 'false');
+    await btn.click();
+    await expect(page.getByRole('button', { name: /turn sound off/i })).toHaveAttribute('aria-pressed', 'true');
+    await page.waitForFunction(() => (window.__ski!.debug as { soundState: string }).soundState === 'running', null, { timeout: 5000 });
+    await page.evaluate(() => window.__ski!.splash(2));
+    await page.waitForFunction(() => (window.__ski!.debug as { soundImpacts: number }).soundImpacts >= 2, null, { timeout: 5000 });
+  });
+
+  test('endless run: past the bottom it loops to the top as the next lap; scrolling up rewinds', async ({ page }, info) => {
+    test.skip(info.project.name !== 'desktop-chrome', 'wheel input');
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight - window.innerHeight - 40));
+    await page.waitForTimeout(800);
+    await page.mouse.move(500, 400);
+    for (let i = 0; i < 8; i++) {
+      await page.mouse.wheel(0, 200);
+      await page.waitForTimeout(40);
+    }
+    await page.waitForFunction(() => (window.__ski!.debug as { lap: number }).lap === 2, null, { timeout: 8000 });
+    await expect(page.locator('.rail .lap')).toHaveText('Lap 2');
+    expect(await page.evaluate(() => window.scrollY)).toBeLessThan(3000);
+    // ride down a little, then scroll back up: the rewind look appears while going up
+    for (let i = 0; i < 10; i++) {
+      await page.mouse.wheel(0, 120);
+      await page.waitForTimeout(30);
+    }
+    await page.waitForTimeout(600);
+    await page.mouse.wheel(0, -150);
+    await expect(page.locator('.stage.rewinding')).toHaveCount(1, { timeout: 2000 });
+    await page.screenshot({ path: `${shots}/${info.project.name}-07-rewind.png` });
+  });
+
   test('frame rate stays usable', async ({ page }, info) => {
     const fps = await page.evaluate(
       () =>

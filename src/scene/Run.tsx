@@ -133,6 +133,8 @@ export function Run({ lowPower }: { lowPower: boolean }) {
     const dt = Math.min(rawDt, 1 / 20);
     // Ease the run toward the scroll position so motion stays smooth.
     scroll.current += (scroll.target - scroll.current) * Math.min(1, dt * 6);
+    // Settle exactly: an eased value never quite arrives, which made a parked skier creep.
+    if (Math.abs(scroll.target - scroll.current) < 2e-5) scroll.current = scroll.target;
     const t = THREE.MathUtils.clamp(scroll.current, 0, 0.995);
 
     // Physics of a carved turn. Ground speed comes from how fast the visitor
@@ -182,7 +184,7 @@ export function Run({ lowPower }: { lowPower: boolean }) {
 
     if (skier.current) {
       // Stand on the snow and pitch with the slope, so the skis lie flat on it.
-      skier.current.position.copy(tmpA).add(new THREE.Vector3(0, 0.09, 0));
+      skier.current.position.copy(tmpA).add(new THREE.Vector3(0, 0.06, 0)); // skis ride on top of the track grooves
       skier.current.scale.setScalar(1.4);
       skier.current.rotation.order = 'YXZ';
       skier.current.rotation.y = Math.atan2(-dir.x, -dir.z);
@@ -201,8 +203,19 @@ export function Run({ lowPower }: { lowPower: boolean }) {
     const back = portrait ? 14 : 10;
     const up = portrait ? 8 : 6;
     camTarget.copy(tmpA).addScaledVector(camDir, -back).add(new THREE.Vector3(0, up, 0));
-    camera.position.lerp(camTarget, Math.min(1, dt * 6));
     lookTarget.copy(tmpA).addScaledVector(camDir, portrait ? 12 : 18).add(new THREE.Vector3(0, portrait ? -3.5 : -2.5, 0));
+    // Opening shot: in front of the skier and a little to the side, close up, so the
+    // first frame is a portrait (face, gear, skis). Scrolling swings it round behind.
+    const intro = 1 - THREE.MathUtils.smoothstep(t, 0.0, 0.045);
+    if (intro > 0) {
+      const side = new THREE.Vector3(-dir.z, 0, dir.x).normalize();
+      const front = tmpA.clone().addScaledVector(dir, portrait ? 6.5 : 5.2).addScaledVector(side, portrait ? 1.4 : 2.4).add(new THREE.Vector3(0, 1.5, 0));
+      const face = tmpA.clone().add(new THREE.Vector3(0, portrait ? 1.0 : 1.25, 0)).addScaledVector(side, portrait ? 0 : -0.9);
+      const k = intro * intro * (3 - 2 * intro);
+      camTarget.lerp(front, k);
+      lookTarget.lerp(face, k);
+    }
+    camera.position.lerp(camTarget, Math.min(1, dt * 6));
     camera.lookAt(lookTarget);
     ski.camDistance = camera.position.distanceTo(tmpA);
 
@@ -233,8 +246,8 @@ export function Run({ lowPower }: { lowPower: boolean }) {
         color="#ffffff"
         castShadow
         shadow-mapSize={lowPower ? [2048, 2048] : [4096, 4096]}
-        shadow-bias={-0.00025}
-        shadow-normalBias={0.06}
+        shadow-bias={-0.0004}
+        shadow-normalBias={0.015}
         shadow-radius={3}
         shadow-camera-near={20}
         shadow-camera-far={600}

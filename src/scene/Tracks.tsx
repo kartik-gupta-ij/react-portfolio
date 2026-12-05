@@ -6,8 +6,8 @@ import { snowNormalMap } from './materials';
 import { scroll } from '../scroll';
 import { debug } from './state';
 
-const SKI_GAP = 0.2; // half the distance between the two skis, in world units
-const WIDTH = 0.13;
+const SKI_GAP = 0.24; // half the distance between the two skis, in world units
+const WIDTH = 0.24;
 /**
  * Cross-section of one carve, left to right: a little berm of pushed-up snow,
  * the groove wall, the groove floor, the other wall and berm. Offsets are
@@ -15,14 +15,16 @@ const WIDTH = 0.13;
  * shades its walls.
  */
 const PROFILE: [number, number][] = [
-  [-0.75, 0.0],
-  [-0.5, 0.022],
-  [-0.28, -0.012],
-  [0.28, -0.012],
-  [0.5, 0.022],
-  [0.75, 0.0],
+  [-0.95, 0.0],
+  [-0.6, 0.045], // berm of snow pushed out by the edge
+  [-0.38, 0.0],
+  [-0.24, -0.035], // groove floor, cut by the ski's sidecut
+  [0.24, -0.035],
+  [0.38, 0.0],
+  [0.6, 0.045],
+  [0.95, 0.0],
 ];
-const SHADE: number[] = [1, 1, 0.8, 0.8, 1, 1];
+const SHADE: number[] = [1, 1, 0.85, 0.7, 0.7, 0.85, 1, 1];
 
 /**
  * Carve marks cut into the snow behind the skis. The whole line is built once,
@@ -39,7 +41,7 @@ export function Tracks({ samples = 1600 }: { samples?: number }) {
     const idx: number[] = [];
     const p = new THREE.Vector3();
     const q = new THREE.Vector3();
-    const groove = new THREE.Color('#c3d1e4');
+    const groove = new THREE.Color('#b4c3d9'); // packed, glazed snow in the shaded cut
     const lip = new THREE.Color('#ffffff');
     const c = new THREE.Color();
     let dist = 0;
@@ -57,8 +59,9 @@ export function Tracks({ samples = 1600 }: { samples?: number }) {
           const off = side * SKI_GAP + across * WIDTH;
           const x = p.x + nx * off;
           const z = p.z + nz * off;
-          pos.push(x, heightAt(x, z) + 0.03 + h, z);
-          c.copy(groove).lerp(lip, SHADE[k] === 1 ? 1 : 0);
+          // lifted so even the groove floor stays above the (coarser) terrain mesh
+          pos.push(x, heightAt(x, z) + 0.055 + h, z);
+          c.copy(groove).lerp(lip, (SHADE[k] - 0.7) / 0.3);
           col.push(c.r, c.g, c.b);
           uv.push((k / (cols - 1)) * 0.5, dist * 2);
         });
@@ -69,7 +72,8 @@ export function Tracks({ samples = 1600 }: { samples?: number }) {
           for (let k = 0; k < cols - 1; k++) {
             const a = i * perSample + sIdx * cols + k;
             const b = a + perSample;
-            idx.push(a, b, a + 1, a + 1, b, b + 1);
+            // counter-clockwise seen from above, so the faces point up at the camera
+            idx.push(a, a + 1, b, a + 1, b + 1, b);
           }
         }
       }
@@ -86,7 +90,8 @@ export function Tracks({ samples = 1600 }: { samples?: number }) {
     normalMap.needsUpdate = true;
     const mat = new THREE.MeshStandardMaterial({
       vertexColors: true,
-      roughness: 0.38,
+      roughness: 0.28,
+      envMapIntensity: 0.7, // the cut sees less of the open sky
       normalMap,
       normalScale: new THREE.Vector2(0.35, 0.35),
       polygonOffset: true,
@@ -99,7 +104,7 @@ export function Tracks({ samples = 1600 }: { samples?: number }) {
 
   useFrame(() => {
     // The trail ends just behind the skier's boots.
-    const t = THREE.MathUtils.clamp(scroll.current - 0.0022, 0, 1);
+    const t = THREE.MathUtils.clamp(scroll.current - 0.0009, 0, 1);
     const n = Math.floor(t * samples);
     debug.trailSegments = n;
     geometry.setDrawRange(0, n * indicesPerSample);

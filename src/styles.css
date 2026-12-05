@@ -132,3 +132,21 @@ html.lenis, html.lenis body { height: auto; }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }
 }
+
+.sound-toggle { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line); background: rgba(255,255,255,.7); color: var(--ink-2); font: inherit; font-size: 13px; cursor: pointer; }
+.sound-toggle.on { color: var(--ink); border-color: var(--ink); }
+.sound-toggle:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+@media (max-width: 760px) { .sound-toggle span { display: none; } .sound-toggle { padding: 0 10px; } }
+
+/* Lap transition: a brief snow whiteout as the run loops back to the top. */
+.whiteout { position: fixed; inset: 0; z-index: 40; pointer-events: none; background: radial-gradient(circle at 50% 45%, rgba(255,255,255,.98), rgba(240,246,255,.92) 60%, rgba(225,235,250,.85)); animation: whiteout 1s ease-out forwards; }
+@keyframes whiteout { 0% { opacity: 0; } 25% { opacity: 1; } 100% { opacity: 0; } }
+.rail .lap { color: var(--ink); font-weight: 600; letter-spacing: .04em; }
+
+/* Scrolling back up the hill plays like a rewind. */
+.stage canvas { transition: filter .25s; }
+.stage.rewinding canvas { filter: saturate(.55) contrast(1.08) brightness(1.04) hue-rotate(-8deg); }
+.rewind-overlay { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .2s; background: repeating-linear-gradient(0deg, rgba(20,30,50,.06) 0 2px, transparent 2px 5px); }
+.rewind-overlay span { position: absolute; top: 84px; right: clamp(16px, 4vw, 40px); font-size: 12px; letter-spacing: .2em; text-transform: uppercase; color: var(--ink); background: rgba(255,255,255,.75); padding: 6px 10px; border-radius: 6px; }
+.stage.rewinding .rewind-overlay { opacity: 1; }
+@media (prefers-reduced-motion: reduce) { .whiteout { display: none; } }
