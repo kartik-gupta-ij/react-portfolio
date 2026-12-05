@@ -1,105 +1,175 @@
-import Home from "./pages/Home";
-import ThemeProvider from "@/theme/ThemeProvider";
-import {
-  SpotlightProvider,
-  SpotlightAction,
-} from "@mantine/spotlight";
-import {
-  IconBrandGithub,
-  IconBrandLinkedin,
-  IconBrandTwitter,
-  IconFileText,
-  IconSearch,
-} from "@tabler/icons-react";
-import { ActionIcon, Group, Text, rem } from "@mantine/core";
-const actions: SpotlightAction[] = [
-  {
-    group: "portfolio",
-    title: "Download Resume",
-    description: "Keep me for future reference",
-    //download resume on click
-    onTrigger: () => {
-      fetch("Kartik_Gupta.pdf").then((e) => {
-        e.blob().then((e) => {
-          let t = window.URL.createObjectURL(e),
-            r = document.createElement("a");
-          (r.href = t), (r.download = "Kartik_Gupta.pdf"), r.click();
-        });
-      });
-    },
-    icon: <IconFileText size="1.2rem" />,
-  }
-];
+import { Suspense, useEffect, useRef, useState } from 'react';
+import { Canvas } from '@react-three/fiber';
+import Lenis from 'lenis';
+import { Analytics } from '@vercel/analytics/react';
+import { Run } from './scene/Run';
+import { GATE_T, FINISH_T } from './scene/terrain';
+import { scroll } from './scroll';
+import { chapters, profile, projects, skills, stats } from './content';
 
-function ActionsWrapper({ children }: { children: React.ReactNode }) {
+/** Which overlay to show for a given run progress. */
+function stageFor(t: number): { kind: 'intro' } | { kind: 'chapter'; index: number } | { kind: 'finish' } | { kind: 'none' } {
+  if (t < 0.07) return { kind: 'intro' };
+  if (t > FINISH_T - 0.06) return { kind: 'finish' };
+  for (let i = 0; i < GATE_T.length; i++) {
+    if (t > GATE_T[i] - 0.075 && t < GATE_T[i] + 0.04) return { kind: 'chapter', index: i };
+  }
+  return { kind: 'none' };
+}
+
+function useRunProgress(trackRef: React.RefObject<HTMLElement>) {
+  const [t, setT] = useState(0);
+  useEffect(() => {
+    let raf = 0;
+    const tick = () => {
+      const el = trackRef.current;
+      if (el) {
+        const rect = el.getBoundingClientRect();
+        const total = el.offsetHeight - window.innerHeight;
+        const p = Math.min(1, Math.max(0, -rect.top / total));
+        scroll.target = p;
+        setT((prev) => (Math.abs(prev - p) > 0.002 ? p : prev));
+      }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [trackRef]);
+  return t;
+}
+
+function Nav() {
   return (
-    <div>
-      {children}
-      <Group
-        position="apart"
-        px={15}
-        py="xs"
-        sx={(theme) => ({
-          borderTop: `${rem(1)} solid ${
-            theme.colorScheme === "dark"
-              ? theme.colors.dark[4]
-              : theme.colors.gray[2]
-          }`,
-        })}
-      >
-        <Text size="xs" color="dimmed">
-          You can find me on
-        </Text>
-        <Group spacing={15} position="right" noWrap>
-          <ActionIcon
-            variant="light"
-            color="blue"
-            component="a"
-            href="https://github.com/kartik-gupta-ij"
-            target="_blank"
-          >
-            <IconBrandGithub size="1.1rem" stroke={1.5} />
-          </ActionIcon>
-          <ActionIcon
-            variant="light"
-            color="blue"
-            component="a"
-            href="https://www.linkedin.com/in/kartik-gupta-ij"
-            target="_blank"
-          >
-            <IconBrandLinkedin size="1.1rem" stroke={1.5} />
-          </ActionIcon>
-          <ActionIcon
-            variant="light"
-            color="blue"
-            component="a"
-            href="https://twitter.com/kartik_gupta_ij"
-            target="_blank"
-          >
-            <IconBrandTwitter size="1.1rem" stroke={1.5} />
-          </ActionIcon>
-        </Group>
-      </Group>
+    <nav className="nav">
+      <a href="#top" className="brand">kartik gupta</a>
+      <div className="nav-links">
+        <a href="#work">Work</a>
+        <a href="#skills">Skills</a>
+        <a href={profile.blog}>Blog</a>
+        <a href={`mailto:${profile.email}`} className="nav-cta">Contact</a>
+      </div>
+    </nav>
+  );
+}
+
+function Overlay({ t }: { t: number }) {
+  const stage = stageFor(t);
+  return (
+    <div className="overlay" aria-live="polite">
+      <section className={`intro ${stage.kind === 'intro' ? 'show' : ''}`}>
+        <p className="eyebrow">{profile.role} · {profile.company}</p>
+        <h1>
+          I ship AI into
+          <br />
+          <span className="serif">the real world.</span>
+        </h1>
+        <p className="lede">Scroll to ride the run: five gates, five chapters, from Google Summer of Code to production.</p>
+        <div className="scroll-hint" aria-hidden="true">Scroll <span /></div>
+      </section>
+
+      {chapters.map((c, i) => (
+        <article key={c.org} className={`card ${stage.kind === 'chapter' && stage.index === i ? 'show' : ''}`}>
+          <div className="card-top"><span>Gate {i + 1} / {chapters.length}</span><span>{c.year}</span></div>
+          <h2>{c.org}</h2>
+          <p className="card-role">{c.title}</p>
+          <p>{c.body}</p>
+          <ul>{c.points.map((p) => <li key={p}>{p}</li>)}</ul>
+        </article>
+      ))}
+
+      <section className={`finish ${stage.kind === 'finish' ? 'show' : ''}`}>
+        <p className="eyebrow">Finish line · in production at Great American Insurance Group</p>
+        <div className="stats">
+          {stats.map((s) => (
+            <div key={s.label} className="stat"><strong>{s.value}</strong><span>{s.label}</span></div>
+          ))}
+        </div>
+      </section>
+
+      <ol className="rail" aria-label="Run progress">
+        {chapters.map((c, i) => (
+          <li key={c.org} className={t >= GATE_T[i] - 0.075 ? 'passed' : ''}>
+            <span className="dot" />
+            <span className="rail-label">{c.org.split(' · ')[0]}</span>
+          </li>
+        ))}
+      </ol>
     </div>
   );
 }
 
-function App() {
+export default function App() {
+  const trackRef = useRef<HTMLElement>(null);
+  const t = useRunProgress(trackRef);
+  const [lowPower] = useState(() => window.matchMedia('(max-width: 760px)').matches);
+  const [reduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+
+  useEffect(() => {
+    if (reduced) return;
+    const lenis = new Lenis({ lerp: 0.09 });
+    let raf = 0;
+    const loop = (time: number) => {
+      lenis.raf(time);
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
+    return () => {
+      cancelAnimationFrame(raf);
+      lenis.destroy();
+    };
+  }, [reduced]);
+
   return (
-    
-    <ThemeProvider>
-      <SpotlightProvider
-        actions={actions}
-        searchPlaceholder="Search..."
-        shortcut="mod + K"
-        searchIcon={<IconSearch size="1.2rem" />}
-        nothingFoundMessage="Nothing found..."
-        actionsWrapperComponent={ActionsWrapper}
-      >
-        <Home />
-      </SpotlightProvider>
-    </ThemeProvider>
+    <>
+      <Nav />
+      <main id="top">
+        <section ref={trackRef} className="track" aria-label="Career run">
+          <div className="stage">
+            <Canvas shadows={!lowPower} dpr={lowPower ? [1, 1.5] : [1, 2]} camera={{ fov: 50, near: 0.1, far: 600, position: [0, 8, 12] }}>
+              <Suspense fallback={null}>
+                <Run lowPower={lowPower} />
+              </Suspense>
+            </Canvas>
+            <Overlay t={t} />
+          </div>
+        </section>
+
+        <section id="work" className="section">
+          <p className="eyebrow">Selected work</p>
+          <h2 className="section-title">Deployments, debugging and open source</h2>
+          <div className="grid">
+            {projects.map((p) => (
+              <article key={p.title} className="project">
+                <span className="tag">{p.tag}</span>
+                <h3>{p.link ? <a href={p.link} target="_blank" rel="noreferrer">{p.title} ↗</a> : p.title}</h3>
+                <p>{p.body}</p>
+                <div className="chips">{p.stack.map((s) => <span key={s}>{s}</span>)}</div>
+              </article>
+            ))}
+          </div>
+        </section>
+
+        <section id="skills" className="section">
+          <p className="eyebrow">Toolkit</p>
+          <h2 className="section-title">What I work with</h2>
+          <dl className="skills">
+            {skills.map((s) => (
+              <div key={s.group}><dt>{s.group}</dt><dd>{s.items}</dd></div>
+            ))}
+          </dl>
+        </section>
+
+        <section id="contact" className="section contact">
+          <h2 className="section-title">Let&apos;s build something that holds up in the field.</h2>
+          <div className="contact-links">
+            <a className="btn" href={`mailto:${profile.email}`}>{profile.email}</a>
+            <a className="btn ghost" href={profile.linkedin} target="_blank" rel="noreferrer">LinkedIn ↗</a>
+            <a className="btn ghost" href={profile.github} target="_blank" rel="noreferrer">GitHub ↗</a>
+          </div>
+          <p className="foot">{profile.name} · {profile.location}</p>
+        </section>
+      </main>
+      <Analytics />
+    </>
   );
 }
-
-export default App;
