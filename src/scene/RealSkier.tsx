@@ -23,6 +23,13 @@ const inv = new THREE.Matrix4();
 const rel = new THREE.Matrix4();
 const tmpV = new THREE.Vector3();
 const lowest = new THREE.Vector3();
+const lastLowest = new THREE.Vector3();
+const invF = new THREE.Matrix4();
+const toParent = new THREE.Matrix4();
+const m3 = new THREE.Matrix3();
+const shift = new THREE.Vector3();
+const worldLow = new THREE.Vector3();
+let hasLowest = false;
 let cached: Promise<GLTF> | null = null;
 function loadSkier() {
   if (!cached) {
@@ -124,6 +131,14 @@ function LoadedSkier({ gltf, motion }: { gltf: GLTF; motion: React.MutableRefObj
 
   useFrame(() => {
     const m = motion.current;
+    // Contact check for the realism tests, on the frame that was just rendered (its
+    // matrices are consistent: this component runs before the run moves the skier).
+    if (hasLowest && lean.current?.parent) {
+      worldLow.copy(lastLowest).applyMatrix4(lean.current!.parent!.matrixWorld);
+      const gap = worldLow.y - heightAt(worldLow.x, worldLow.z);
+      debug.skiGap = gap;
+      if (ski.t > 0.01 && Math.abs(gap) > Math.abs(debug.skiGapWorst)) debug.skiGapWorst = gap;
+    }
     // The pose is a function of where the skier is on the run, not of the clock:
     // stop scrolling and the skier holds still; scroll back and the motion reverses.
     // Path phase θ = distance · TURN_FREQ matches the slalom's main turn rhythm; the
@@ -145,7 +160,8 @@ function LoadedSkier({ gltf, motion }: { gltf: GLTF; motion: React.MutableRefObj
     // Keep the hips centred over our ski line (the cycle's own sideways sway is the
     // slalom we already ride), and stand the skis exactly on the snow surface.
     rig.root.position.set(0, 0, 0);
-    rig.root.updateMatrixWorld(true);
+    const leanGroup = lean.current!;
+    leanGroup.updateMatrixWorld(true);
     inv.copy(rig.root.matrixWorld).invert();
     let hx = 0;
     let hz = 0;
@@ -154,9 +170,18 @@ function LoadedSkier({ gltf, motion }: { gltf: GLTF; motion: React.MutableRefObj
       hx = hipsWorld.x;
       hz = hipsWorld.z;
     }
+    rig.root.position.set(-hx, 0, -hz);
+    leanGroup.updateMatrixWorld(true);
+
+    // Stand the skis on the snow AFTER every rotation (the lean into the turn rolls
+    // the skier about the point between the skis, which would push the inside ski
+    // under the surface): find the lowest sole point in the slope-aligned frame of
+    // the skier and lift or lower the whole figure so it sits exactly on y = 0.
+    const frame = leanGroup.parent!;
+    invF.copy(frame.matrixWorld).invert();
     let floor = Infinity;
     for (const mesh of rig.skiMeshes) {
-      rel.multiplyMatrices(inv, mesh.matrixWorld);
+      rel.multiplyMatrices(invF, mesh.matrixWorld);
       for (const p of mesh.userData.solePoints as THREE.Vector3[]) {
         tmpV.copy(p).applyMatrix4(rel);
         if (tmpV.y < floor) {
@@ -165,17 +190,13 @@ function LoadedSkier({ gltf, motion }: { gltf: GLTF; motion: React.MutableRefObj
         }
       }
     }
-    if (!Number.isFinite(floor)) floor = 0;
-    rig.root.position.set(-hx, -floor, -hz);
-
-    // Measure contact for the realism tests: where the lowest sole point ends up in
-    // the world, versus the snow surface right under it (metres; scene units ≈ 1 m).
-    if (rig.skiMeshes.length) {
-      rig.root.parent!.updateWorldMatrix(true, false);
-      lowest.add(rig.root.position).applyMatrix4(rig.root.parent!.matrixWorld);
-      const gap = lowest.y - heightAt(lowest.x, lowest.z);
-      debug.skiGap = gap;
-      if (ski.t > 0.01 && Math.abs(gap) > Math.abs(debug.skiGapWorst)) debug.skiGapWorst = gap;
+    if (Number.isFinite(floor)) {
+      toParent.copy(rig.root.parent!.matrixWorld).invert().multiply(frame.matrixWorld);
+      shift.set(0, -floor, 0).applyMatrix3(m3.setFromMatrix4(toParent));
+      rig.root.position.add(shift);
+      // contact bookkeeping: the lowest point now sits at y = 0 in the skier's frame
+      lastLowest.set(lowest.x, 0, lowest.z);
+      hasLowest = true;
     }
   });
 

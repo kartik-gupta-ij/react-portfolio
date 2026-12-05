@@ -10,6 +10,7 @@ import fs from 'node:fs';
  * Desktop takes 50 samples; phones take 12 each (they are slower to emulate).
  */
 const TARGET = 95;
+const step = (m: string) => process.env.REALISM_DEBUG && console.log(`[realism:step] ${m}`);
 const WEIGHTS = {
   contact: 20, // ski soles on the snow (measured gap)
   snowWhite: 15, // snow pixels bright and nearly neutral
@@ -108,15 +109,19 @@ test('realism score across the run', async ({ page }, info) => {
     const parts = {} as Record<Key, number>;
     const notes: Record<string, unknown> = {};
     const errBefore = errors.length;
+    step('setRun');
     await setRun(page, Math.max(0.05, t - 0.03));
     await page.waitForTimeout(250);
     await page.evaluate(() => ((window.__ski!.debug as { skiGapWorst: number }).skiGapWorst = 0));
 
     // --- while moving ---
+    step('ride start');
     const ride = rideTo(page, t);
     await page.waitForTimeout(450);
     const moving = await read(page);
+    step('read moving');
     await ride;
+    step('ride done');
     parts.powder = moving.debug.sprayAlive > 60 || moving.ski.carve < 0.15 ? 1 : moving.debug.sprayAlive > 20 ? 0.5 : 0;
     parts.sound = moving.ski.speed > 1 ? (moving.debug.soundLevels.wind > 0.005 ? 1 : 0) : 1;
     notes.sprayAlive = moving.debug.sprayAlive;
@@ -125,7 +130,9 @@ test('realism score across the run', async ({ page }, info) => {
     // --- after settling ---
     await page.waitForTimeout(900);
     const a = await read(page);
+    step('screenshot');
     const png = PNG.sync.read(await page.screenshot());
+    step('decoded');
     const sx = png.width / vp.width;
     await page.waitForTimeout(600);
     const b = await read(page);
@@ -141,7 +148,12 @@ test('realism score across the run', async ({ page }, info) => {
     const fx = a.debug.skierScreen.x * png.width;
     const fy = a.debug.skierScreen.y * png.height;
     // snow: a patch beside the skier, clear of the card and the trees above the piste
-    const snowPatch = regionStats(png, fx - 260 * sx, fy + 40 * sx, fx - 120 * sx, fy + 160 * sx);
+    // open snow: the clearest of a few patches around the skier (one may hold a tree shadow)
+    const snowPatch = [
+      regionStats(png, fx - 260 * sx, fy + 40 * sx, fx - 120 * sx, fy + 160 * sx),
+      regionStats(png, fx + 120 * sx, fy + 40 * sx, fx + 260 * sx, fy + 160 * sx),
+      regionStats(png, fx - 300 * sx, fy + 180 * sx, fx - 140 * sx, fy + 300 * sx),
+    ].sort((p, q) => q.mean - p.mean)[0];
     parts.snowWhite = snowPatch.mean >= 0.86 && snowPatch.sat <= 0.12 ? 1 : snowPatch.mean >= 0.8 ? 0.5 : 0;
     notes.snow = { l: +snowPatch.mean.toFixed(3), sat: +snowPatch.sat.toFixed(3) };
     // shadow: darkest snow right at the feet versus the plain snow beside
@@ -152,6 +164,7 @@ test('realism score across the run', async ({ page }, info) => {
     parts.trail = snowPatch.mean - trailStrip.min > 0.06 ? 1 : snowPatch.mean - trailStrip.min > 0.03 ? 0.5 : 0;
     notes.trail = +(snowPatch.mean - trailStrip.min).toFixed(3);
 
+    step('fps');
     const fps = await page.evaluate(
       () =>
         new Promise<number>((res) => {
@@ -165,7 +178,8 @@ test('realism score across the run', async ({ page }, info) => {
     notes.fps = fps;
 
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-    const card = await page.locator('.card.show').boundingBox();
+    // boundingBox() waits for the element; between gates there is no card, so check first
+    const card = (await page.locator('.card.show').count()) ? await page.locator('.card.show').first().boundingBox() : null;
     parts.layout = overflow <= 1 && (!card || (card.x >= 0 && card.x + card.width <= vp.width + 1 && card.y + card.height <= vp.height + 1)) ? 1 : 0;
     parts.errors = errors.length === errBefore ? 1 : 0;
 

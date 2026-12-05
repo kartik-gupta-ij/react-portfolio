@@ -9,7 +9,7 @@ import { SkierModel } from './RealSkier';
 import { Tracks } from './Tracks';
 import { Spray } from './Spray';
 import { ski, debug } from './state';
-import { RUN_LENGTH, curvatureAt, pointAt } from './terrain';
+import { RUN_LENGTH, curvatureAt, pointAt, heightAt } from './terrain';
 import { flakeSprite } from './materials';
 import { scroll } from '../scroll';
 
@@ -111,6 +111,10 @@ const tmpB = new THREE.Vector3();
 const camTarget = new THREE.Vector3();
 const lookTarget = new THREE.Vector3();
 const G = 9.81;
+const Y_AXIS = new THREE.Vector3(0, 1, 0);
+const surfaceUp = new THREE.Vector3();
+const yaw = new THREE.Quaternion();
+const tilt = new THREE.Quaternion();
 const SHADOW_EXTENT = 110;
 
 export function Run({ lowPower }: { lowPower: boolean }) {
@@ -134,7 +138,7 @@ export function Run({ lowPower }: { lowPower: boolean }) {
     // Ease the run toward the scroll position so motion stays smooth.
     scroll.current += (scroll.target - scroll.current) * Math.min(1, dt * 6);
     // Settle exactly: an eased value never quite arrives, which made a parked skier creep.
-    if (Math.abs(scroll.target - scroll.current) < 2e-5) scroll.current = scroll.target;
+    if (Math.abs(scroll.target - scroll.current) < 1e-4) scroll.current = scroll.target;
     const t = THREE.MathUtils.clamp(scroll.current, 0, 0.995);
 
     // Physics of a carved turn. Ground speed comes from how fast the visitor
@@ -186,9 +190,16 @@ export function Run({ lowPower }: { lowPower: boolean }) {
       // Stand on the snow and pitch with the slope, so the skis lie flat on it.
       skier.current.position.copy(tmpA); // ski soles sit exactly on the snow surface (fitted in SkierModel)
       skier.current.scale.setScalar(1.4);
-      skier.current.rotation.order = 'YXZ';
-      skier.current.rotation.y = Math.atan2(-dir.x, -dir.z);
-      skier.current.rotation.x = Math.atan2(dir.y, Math.hypot(dir.x, dir.z));
+      // Stand perpendicular to the snow under the skis: heading from the path, "up"
+      // from the surface normal, so the ski bases lie flat on the slope both along
+      // and across it (crossing the fall line, the snow tilts sideways too).
+      const e = 0.4;
+      const nx = heightAt(tmpA.x - e, tmpA.z) - heightAt(tmpA.x + e, tmpA.z);
+      const nz = heightAt(tmpA.x, tmpA.z - e) - heightAt(tmpA.x, tmpA.z + e);
+      surfaceUp.set(nx, 2 * e, nz).normalize();
+      yaw.setFromAxisAngle(Y_AXIS, Math.atan2(-dir.x, -dir.z));
+      tilt.setFromUnitVectors(Y_AXIS, surfaceUp);
+      skier.current.quaternion.copy(tilt).multiply(yaw);
     }
 
     // Chase camera. Portrait screens pull back and up so the skier clears the card below.
