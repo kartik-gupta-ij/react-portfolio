@@ -4,11 +4,12 @@ import * as THREE from 'three';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { Mountain } from './Mountain';
 import { Skier, type SkierMotion } from './Skier';
+import { Tracks } from './Tracks';
 import { RUN_LENGTH, curvatureAt, pointAt } from './terrain';
 import { flakeSprite } from './materials';
 import { scroll } from '../scroll';
 
-const SUN_ELEVATION = 14; // degrees: a low winter sun for long, soft shadows
+const SUN_ELEVATION = 32; // degrees: late-morning winter sun, natural shadow lengths
 const SUN_AZIMUTH = 205;
 const sunDir = new THREE.Vector3().setFromSphericalCoords(
   1,
@@ -80,6 +81,7 @@ const tmpB = new THREE.Vector3();
 const camTarget = new THREE.Vector3();
 const lookTarget = new THREE.Vector3();
 const G = 9.81;
+const SHADOW_EXTENT = 110;
 
 export function Run({ lowPower }: { lowPower: boolean }) {
   const skier = useRef<THREE.Group>(null);
@@ -90,8 +92,9 @@ export function Run({ lowPower }: { lowPower: boolean }) {
   const lastT = useRef(0);
 
   useEffect(() => {
-    gl.toneMapping = THREE.ACESFilmicToneMapping;
-    gl.toneMappingExposure = 0.95;
+    // Neutral tone mapping keeps white snow white (ACES greys it out).
+    gl.toneMapping = THREE.NeutralToneMapping;
+    gl.toneMappingExposure = 1.0;
     gl.shadowMap.type = THREE.PCFSoftShadowMap;
   }, [gl]);
 
@@ -122,9 +125,12 @@ export function Run({ lowPower }: { lowPower: boolean }) {
     const camDir = pointAt(Math.min(1, t + 0.03)).sub(pointAt(Math.max(0, t - 0.02))).normalize();
 
     if (skier.current) {
-      skier.current.position.copy(tmpA);
+      // Stand on the snow and pitch with the slope, so the skis lie flat on it.
+      skier.current.position.copy(tmpA).add(new THREE.Vector3(0, 0.03, 0));
       skier.current.scale.setScalar(1.4);
+      skier.current.rotation.order = 'YXZ';
       skier.current.rotation.y = Math.atan2(-dir.x, -dir.z);
+      skier.current.rotation.x = Math.atan2(dir.y, Math.hypot(dir.x, dir.z));
     }
 
     // Chase camera. Portrait screens pull back and up so the skier clears the card below.
@@ -135,17 +141,25 @@ export function Run({ lowPower }: { lowPower: boolean }) {
       cam.fov = fov;
       cam.updateProjectionMatrix();
     }
-    const back = portrait ? 15 : 11;
-    const up = portrait ? 9 : 7;
+    // Behind and above, looking down the fall line past the skier, so the drop is obvious.
+    const back = portrait ? 14 : 10;
+    const up = portrait ? 8 : 6;
     camTarget.copy(tmpA).addScaledVector(camDir, -back).add(new THREE.Vector3(0, up, 0));
     camera.position.lerp(camTarget, Math.min(1, dt * 6));
-    lookTarget.copy(tmpA).addScaledVector(camDir, portrait ? 6 : 10).add(new THREE.Vector3(0, portrait ? -2.2 : -0.5, 0));
+    lookTarget.copy(tmpA).addScaledVector(camDir, portrait ? 12 : 18).add(new THREE.Vector3(0, portrait ? -3.5 : -2.5, 0));
     camera.lookAt(lookTarget);
 
     // The sun's shadow camera follows the skier so shadows stay crisp nearby.
+    // One wide shadow area, centred ahead of the skier so everything on screen is
+    // covered, and snapped to the shadow-map texel grid so shadows don't swim or pop.
     if (sun.current) {
-      sun.current.position.copy(tmpA).addScaledVector(sunDir, 120);
-      sun.current.target.position.copy(tmpA);
+      const cam = sun.current.shadow.camera as THREE.OrthographicCamera;
+      const texel = (cam.right - cam.left) / sun.current.shadow.mapSize.x;
+      const centre = tmpA.clone().addScaledVector(camDir, SHADOW_EXTENT * 0.45);
+      centre.x = Math.round(centre.x / texel) * texel;
+      centre.z = Math.round(centre.z / texel) * texel;
+      sun.current.position.copy(centre).addScaledVector(sunDir, 260);
+      sun.current.target.position.copy(centre);
       sun.current.target.updateMatrixWorld();
     }
   });
@@ -154,24 +168,25 @@ export function Run({ lowPower }: { lowPower: boolean }) {
     <>
       <Atmosphere />
       <fog attach="fog" args={['#cfdced', 80, 560]} />
-      <hemisphereLight args={['#e4eeff', '#9fb1cf', 0.9]} />
+      <hemisphereLight args={['#eef4ff', '#b7c6de', 1.1]} />
       <directionalLight
         ref={sun}
         intensity={3.0}
         color="#fff4e6"
         castShadow
-        shadow-mapSize={lowPower ? [1024, 1024] : [2048, 2048]}
-        shadow-bias={-0.0004}
-        shadow-normalBias={0.04}
-        shadow-radius={4}
-        shadow-camera-near={10}
-        shadow-camera-far={300}
-        shadow-camera-left={-45}
-        shadow-camera-right={45}
-        shadow-camera-top={45}
-        shadow-camera-bottom={-45}
+        shadow-mapSize={lowPower ? [2048, 2048] : [4096, 4096]}
+        shadow-bias={-0.00025}
+        shadow-normalBias={0.06}
+        shadow-radius={3}
+        shadow-camera-near={20}
+        shadow-camera-far={600}
+        shadow-camera-left={-SHADOW_EXTENT}
+        shadow-camera-right={SHADOW_EXTENT}
+        shadow-camera-top={SHADOW_EXTENT}
+        shadow-camera-bottom={-SHADOW_EXTENT}
       />
       <Mountain />
+      <Tracks />
       <Skier ref={skier} motion={motion} />
       <Snow count={lowPower ? 600 : 1800} />
     </>

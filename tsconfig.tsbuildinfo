@@ -1,1 +1,1 @@
-{"root":["./src/app.tsx","./src/content.ts","./src/main.tsx","./src/scroll.ts","./src/vite-env.d.ts","./src/scene/mountain.tsx","./src/scene/run.tsx","./src/scene/skier.tsx","./src/scene/materials.ts","./src/scene/terrain.ts","./vite.config.ts"],"version":"5.9.3"}
+{"root":["./src/app.tsx","./src/content.ts","./src/main.tsx","./src/scroll.ts","./src/vite-env.d.ts","./src/scene/mountain.tsx","./src/scene/run.tsx","./src/scene/skier.tsx","./src/scene/tracks.tsx","./src/scene/materials.ts","./src/scene/terrain.ts","./vite.config.ts"],"version":"5.9.3"}

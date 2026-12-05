@@ -22,7 +22,6 @@ const C = {
 
 const SHIN = 0.46;
 const THIGH = 0.46;
-const TORSO = 0.5;
 const UPPER_ARM = 0.3;
 const FOREARM = 0.28;
 
@@ -65,12 +64,18 @@ function Ski({ side }: { side: number }) {
         <boxGeometry args={[0.09, 0.03, 0.36]} />
       </mesh>
       {/* boot */}
-      <mesh material={boot} position={[0, 0.15, 0.02]} castShadow>
-        <boxGeometry args={[0.12, 0.2, 0.3]} />
+      {/* ski boot: shell, cuff up the shin, buckles */}
+      <mesh material={boot} position={[0, 0.12, 0.02]} castShadow>
+        <boxGeometry args={[0.13, 0.14, 0.32]} />
       </mesh>
-      <mesh material={buckle} position={[0, 0.2, -0.02]}>
-        <boxGeometry args={[0.13, 0.02, 0.2]} />
+      <mesh material={boot} position={[0, 0.25, 0.04]} rotation={[-0.25, 0, 0]} castShadow>
+        <cylinderGeometry args={[0.085, 0.075, 0.2, 14]} />
       </mesh>
+      {[0.2, 0.28].map((y) => (
+        <mesh key={y} material={buckle} position={[0, y, 0.0]} rotation={[-0.25, 0, 0]}>
+          <torusGeometry args={[0.083, 0.008, 6, 18]} />
+        </mesh>
+      ))}
     </group>
   );
 }
@@ -172,10 +177,11 @@ export const Skier = forwardRef<THREE.Group, { motion: React.MutableRefObject<Sk
 
     // Hip position from the leg chain: shin leans forward, thigh comes back.
     if (pelvis.current) {
-      const y = 0.12 + SHIN * Math.cos(ankle) + THIGH * Math.cos(knee - ankle);
+      const y = 0.2 + SHIN * Math.cos(ankle) + THIGH * Math.cos(knee - ankle);
       const z = -SHIN * Math.sin(ankle) + THIGH * Math.sin(knee - ankle);
       pelvis.current.position.set(0, y, z);
-      pelvis.current.rotation.set(-0.75 - crouch * 0.25, 0, -m.lean * 0.35);
+      // Torso leans forward ~30° over the skis (the root is already pitched with the slope).
+      pelvis.current.rotation.set(-0.42 - crouch * 0.15, 0, -m.lean * 0.3);
     }
 
     // Pole plants: arms swing forward on a beat, the inside arm leads in a turn.
@@ -183,12 +189,13 @@ export const Skier = forwardRef<THREE.Group, { motion: React.MutableRefObject<Sk
       const side = i === 0 ? -1 : 1;
       const phase = Math.sin(time * 2.4 + (side < 0 ? 0 : Math.PI));
       const plant = Math.max(0, phase) * 0.35 + (side * Math.sign(m.lean) > 0 ? Math.abs(m.lean) * 0.4 : 0);
-      // The torso leans ~0.9 rad forward, so these angles put the hands out in front at waist height.
-      shoulders.current[i]?.rotation.set(1.25 + plant, 0, side * 0.28);
-      elbows.current[i]?.rotation.set(0.45 - plant * 0.3, 0, 0);
+      // Upper arms reach forward and slightly out; elbows bend so hands sit in front of the hips.
+      shoulders.current[i]?.rotation.set(1.05 + plant, 0, side * 0.22);
+      elbows.current[i]?.rotation.set(0.75 - plant * 0.3, 0, 0);
     });
 
-    if (head.current) head.current.rotation.set(0.85, m.lean * 0.25, 0);
+    // Eyes stay level, looking down the hill.
+    if (head.current) head.current.rotation.set(0.5, m.lean * 0.25, 0);
   });
 
   return (
@@ -198,74 +205,122 @@ export const Skier = forwardRef<THREE.Group, { motion: React.MutableRefObject<Sk
         <Ski side={1} />
 
         {[0, 1].map((i) => (
-          <group key={i} ref={(g) => (legs.current[i] = g)} position={[(i === 0 ? -1 : 1) * 0.14, 0.12, 0.02]}>
+          <group key={i} ref={(g) => (legs.current[i] = g)} position={[(i === 0 ? -1 : 1) * 0.14, 0.2, 0.02]}>
+            {/* boot cuff hides the ankle joint */}
             <mesh material={pants} position={[0, SHIN / 2, 0]} castShadow>
-              <capsuleGeometry args={[0.075, SHIN - 0.1, 4, 10]} />
+              <cylinderGeometry args={[0.078, 0.062, SHIN, 14]} />
             </mesh>
             <group ref={(g) => (knees.current[i] = g)} position={[0, SHIN, 0]}>
+              <mesh material={pants} castShadow>
+                <sphereGeometry args={[0.082, 14, 12]} />
+              </mesh>
               <mesh material={pants} position={[0, THIGH / 2, 0]} castShadow>
-                <capsuleGeometry args={[0.095, THIGH - 0.1, 4, 10]} />
+                <cylinderGeometry args={[0.105, 0.082, THIGH, 14]} />
+              </mesh>
+              <mesh material={pants} position={[0, THIGH, 0]} castShadow>
+                <sphereGeometry args={[0.105, 14, 12]} />
               </mesh>
             </group>
           </group>
         ))}
 
         <group ref={pelvis}>
-          {/* hips */}
-          <mesh material={pants} castShadow>
-            <capsuleGeometry args={[0.13, 0.16, 4, 10]} />
+          {/* pelvis spans both hip joints */}
+          <mesh material={pants} rotation={[0, 0, Math.PI / 2]} castShadow>
+            <capsuleGeometry args={[0.12, 0.16, 6, 14]} />
           </mesh>
-          {/* torso and jacket */}
-          <mesh material={jacket} position={[0, TORSO / 2 + 0.05, 0]} castShadow>
-            <capsuleGeometry args={[0.18, TORSO - 0.12, 6, 12]} />
+          {/* torso: a flattened capsule, broader at the chest */}
+          <mesh material={jacket} position={[0, 0.27, 0]} scale={[1.18, 1, 0.82]} castShadow>
+            <capsuleGeometry args={[0.17, 0.26, 8, 18]} />
           </mesh>
-          <mesh material={jacketDark} position={[0, TORSO / 2 + 0.05, -0.17]}>
-            <boxGeometry args={[0.02, TORSO - 0.05, 0.02]} />
+          <mesh material={jacketDark} position={[0, 0.06, 0]} scale={[1.2, 1, 0.86]}>
+            <cylinderGeometry args={[0.165, 0.165, 0.06, 18]} />
           </mesh>
-          {/* collar */}
-          <mesh material={jacketDark} position={[0, TORSO + 0.06, 0]}>
-            <cylinderGeometry args={[0.1, 0.13, 0.08, 12]} />
+          <mesh material={jacketDark} position={[0, 0.3, -0.142]}>
+            <boxGeometry args={[0.018, 0.4, 0.012]} />
+          </mesh>
+          {/* backpack with straps */}
+          <mesh material={strap} position={[0, 0.27, 0.16]} castShadow>
+            <boxGeometry args={[0.26, 0.34, 0.12]} />
+          </mesh>
+          <mesh material={jacketDark} position={[0, 0.2, 0.225]}>
+            <boxGeometry args={[0.2, 0.14, 0.03]} />
+          </mesh>
+          {[-1, 1].map((sx) => (
+            <mesh key={sx} material={strap} position={[sx * 0.11, 0.3, -0.005]} scale={[1, 1, 1.15]}>
+              <torusGeometry args={[0.155, 0.012, 6, 20, Math.PI]} />
+            </mesh>
+          ))}
+          {/* hood folded down behind the collar */}
+          <mesh material={jacket} position={[0, 0.5, 0.09]} rotation={[0.5, 0, 0]} scale={[1.1, 0.7, 0.9]} castShadow>
+            <sphereGeometry args={[0.12, 16, 12, 0, Math.PI * 2, 0, Math.PI / 1.6]} />
+          </mesh>
+          {/* collar and neck */}
+          <mesh material={jacketDark} position={[0, 0.52, 0]}>
+            <cylinderGeometry args={[0.085, 0.11, 0.08, 14]} />
+          </mesh>
+          <mesh material={skin} position={[0, 0.58, 0]}>
+            <cylinderGeometry args={[0.05, 0.055, 0.08, 10]} />
           </mesh>
 
           {/* head with helmet and goggles */}
-          <group ref={head} position={[0, TORSO + 0.12, 0]}>
-            <mesh material={skin} position={[0, 0.11, 0]} castShadow>
-              <sphereGeometry args={[0.11, 16, 16]} />
+          <group ref={head} position={[0, 0.6, 0]}>
+            <mesh material={skin} position={[0, 0.1, -0.01]} scale={[0.9, 1.05, 1]} castShadow>
+              <sphereGeometry args={[0.105, 20, 16]} />
             </mesh>
-            <mesh material={helmet} position={[0, 0.14, 0.01]} castShadow>
-              <sphereGeometry args={[0.135, 16, 16, 0, Math.PI * 2, 0, Math.PI / 1.85]} />
+            <mesh material={helmet} position={[0, 0.13, 0.005]} castShadow>
+              <sphereGeometry args={[0.128, 20, 16, 0, Math.PI * 2, 0, Math.PI / 1.85]} />
             </mesh>
-            <mesh material={strap} position={[0, 0.12, 0]} rotation={[0, 0, 0]}>
-              <torusGeometry args={[0.125, 0.012, 6, 24]} />
+            <mesh material={strap} position={[0, 0.115, 0]}>
+              <torusGeometry args={[0.122, 0.011, 6, 28]} />
             </mesh>
-            <mesh material={goggle} position={[0, 0.12, -0.115]}>
-              <boxGeometry args={[0.17, 0.06, 0.03]} />
+            <mesh material={goggle} position={[0, 0.115, -0.108]} scale={[1, 0.55, 0.45]}>
+              <sphereGeometry args={[0.085, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2]} />
             </mesh>
           </group>
 
-          {/* arms with poles */}
+          {/* arms: ball joints at shoulder and elbow so limbs stay attached as they move */}
           {[0, 1].map((i) => {
             const side = i === 0 ? -1 : 1;
             return (
-              <group key={i} ref={(g) => (shoulders.current[i] = g)} position={[side * 0.2, TORSO, 0]}>
+              <group key={i} ref={(g) => (shoulders.current[i] = g)} position={[side * 0.2, 0.44, 0]}>
+                <mesh material={jacket} castShadow>
+                  <sphereGeometry args={[0.072, 14, 12]} />
+                </mesh>
                 <mesh material={jacket} position={[0, -UPPER_ARM / 2, 0]} castShadow>
-                  <capsuleGeometry args={[0.055, UPPER_ARM - 0.06, 4, 8]} />
+                  <cylinderGeometry args={[0.066, 0.054, UPPER_ARM, 12]} />
                 </mesh>
                 <group ref={(g) => (elbows.current[i] = g)} position={[0, -UPPER_ARM, 0]}>
-                  <mesh material={jacket} position={[0, -FOREARM / 2, 0]} castShadow>
-                    <capsuleGeometry args={[0.05, FOREARM - 0.06, 4, 8]} />
+                  <mesh material={jacket} castShadow>
+                    <sphereGeometry args={[0.056, 12, 10]} />
                   </mesh>
-                  <group position={[0, -FOREARM, 0]}>
-                    <mesh material={glove} castShadow>
-                      <sphereGeometry args={[0.055, 10, 10]} />
+                  <mesh material={jacket} position={[0, -FOREARM / 2, 0]} castShadow>
+                    <cylinderGeometry args={[0.054, 0.046, FOREARM, 12]} />
+                  </mesh>
+                  <group position={[0, -FOREARM - 0.03, 0]}>
+                    <mesh material={jacketDark} position={[0, 0.03, 0]}>
+                      <cylinderGeometry args={[0.05, 0.05, 0.03, 12]} />
+                    </mesh>
+                    {/* glove: gauntlet cuff, padded palm, fingers wrapped round the grip, thumb */}
+                    <mesh material={glove} position={[0, 0.05, 0]}>
+                      <cylinderGeometry args={[0.062, 0.05, 0.07, 12]} />
+                    </mesh>
+                    <mesh material={glove} scale={[0.8, 1.1, 1]} castShadow>
+                      <sphereGeometry args={[0.052, 12, 10]} />
+                    </mesh>
+                    <mesh material={glove} position={[0, -0.045, -0.02]} rotation={[0.6, 0, 0]}>
+                      <capsuleGeometry args={[0.03, 0.05, 4, 8]} />
+                    </mesh>
+                    <mesh material={glove} position={[side * -0.04, -0.005, -0.025]} rotation={[0.3, 0, side * 0.7]}>
+                      <capsuleGeometry args={[0.016, 0.035, 4, 6]} />
                     </mesh>
                     {/* pole angles back toward the snow */}
-                    <group rotation={[-1.3, 0, side * 0.15]}>
-                      <mesh material={pole} position={[0, -0.55, 0]} castShadow>
-                        <cylinderGeometry args={[0.012, 0.009, 1.1, 6]} />
+                    <group rotation={[-1.5, 0, side * 0.12]}>
+                      <mesh material={pole} position={[0, -0.6, 0]} castShadow>
+                        <cylinderGeometry args={[0.011, 0.008, 1.2, 8]} />
                       </mesh>
-                      <mesh material={strap} position={[0, -1.0, 0]}>
-                        <torusGeometry args={[0.05, 0.008, 4, 12]} />
+                      <mesh material={strap} position={[0, -1.08, 0]} rotation={[Math.PI / 2, 0, 0]}>
+                        <torusGeometry args={[0.05, 0.007, 6, 16]} />
                       </mesh>
                     </group>
                   </group>

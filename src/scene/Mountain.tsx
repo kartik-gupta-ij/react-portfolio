@@ -3,8 +3,8 @@ import * as THREE from 'three';
 import { RUN_LENGTH, GATE_T, FINISH_T, SLOPE, heightAt, pointAt, trackX, fbm, ridged } from './terrain';
 import { makeSnowMaterial } from './materials';
 
-const SNOW = new THREE.Color('#f7faff');
-const SNOW_SHADE = new THREE.Color('#e3ecf8');
+const SNOW = new THREE.Color('#ffffff');
+const SNOW_SHADE = new THREE.Color('#edf3fb');
 const ROCK = new THREE.Color('#5d5a57');
 const ROCK_DARK = new THREE.Color('#3b3936');
 
@@ -21,7 +21,7 @@ function paintBySlope(geo: THREE.BufferGeometry, rockFrom: number, rockTo: numbe
     const steep = 1 - nrm.getY(i);
     const rock = THREE.MathUtils.smoothstep(steep, rockFrom, rockTo);
     const grain = fbm(x * 0.15, z * 0.15);
-    c.copy(SNOW).lerp(SNOW_SHADE, grain * 0.6);
+    c.copy(SNOW).lerp(SNOW_SHADE, grain * 0.4);
     const r = ROCK.clone().lerp(ROCK_DARK, fbm(x * 0.4, z * 0.4));
     c.lerp(r, rock);
     colors.set([c.r, c.g, c.b], i * 3);
@@ -59,11 +59,14 @@ function Range() {
       const x = pos.getX(i);
       const z = pos.getZ(i);
       const off = Math.abs(x - trackX(Math.max(-RUN_LENGTH - 60, Math.min(60, z))));
-      const ahead = Math.max(0, -z - RUN_LENGTH - 40);
-      const away = Math.max(off - 120, ahead * 0.9);
-      const lift = THREE.MathUtils.smoothstep(away, 0, 260);
-      const peaks = ridged(x * 0.0035 + 3.1, z * 0.0035 + 7.7) * 520 + fbm(x * 0.02, z * 0.02) * 30;
-      pos.setY(i, z * SLOPE - 30 + peaks * lift);
+      const ahead = Math.max(0, -z - RUN_LENGTH - 20);
+      // Beside the run: steep massifs. Ahead of the finish: the valley keeps dropping
+      // away, with a far ridge on the horizon, so the view always reads as downhill.
+      const side = THREE.MathUtils.smoothstep(off - 110, 0, 240);
+      const farRidge = THREE.MathUtils.smoothstep(ahead, 380, 700);
+      const peaks = ridged(x * 0.0035 + 3.1, z * 0.0035 + 7.7) * 560 + fbm(x * 0.02, z * 0.02) * 30;
+      const valley = -ahead * 0.55;
+      pos.setY(i, z * SLOPE - 30 + valley + peaks * Math.max(side, farRidge));
     }
     paintBySlope(geo, 0.38, 0.62);
     return { geometry: geo, material: makeSnowMaterial({ repeat: 120, vertexColors: true }) };

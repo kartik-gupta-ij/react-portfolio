@@ -3,7 +3,7 @@ import * as THREE from 'three';
 /** Length of the run down the mountain, in world units. */
 export const RUN_LENGTH = 420;
 /** How steeply the run falls: y drops this much per unit of distance. */
-export const SLOPE = 0.38;
+export const SLOPE = 0.58; // ~30°, a proper red/black run
 /** Where each chapter's gate sits along the run (0 = top, 1 = finish). */
 export const GATE_T = [0.14, 0.3, 0.46, 0.62, 0.78];
 export const FINISH_T = 0.94;
@@ -49,7 +49,8 @@ export function heightAt(x: number, z: number) {
   const base = z * SLOPE;
   const off = Math.abs(x - trackX(z));
   const rough = THREE.MathUtils.smoothstep(off, 6, 26);
-  const bumps = fbm(x * 0.06, z * 0.06) * 6 * rough + fbm(x * 0.2, z * 0.2) * 0.6;
+  // The groomed piste is nearly smooth; small surface texture grows away from it.
+  const bumps = fbm(x * 0.06, z * 0.06) * 6 * rough + fbm(x * 0.2, z * 0.2) * (0.12 + 0.5 * rough);
   const banks = Math.min(70, Math.pow(Math.max(0, off - 18) * 0.12, 2) * 2.2);
   return base + bumps + banks;
 }
