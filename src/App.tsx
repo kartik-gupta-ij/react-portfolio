@@ -38,6 +38,20 @@ function useRunProgress(trackRef: React.RefObject<HTMLElement>) {
   return t;
 }
 
+/** Phones, small windows and low-core devices get fewer particles and no shadows. Re-checked on resize. */
+function useLowPower() {
+  const query = '(max-width: 760px), (max-height: 520px)';
+  const weak = typeof navigator !== 'undefined' && (navigator.hardwareConcurrency ?? 8) <= 4;
+  const [small, setSmall] = useState(() => window.matchMedia(query).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(query);
+    const on = () => setSmall(mq.matches);
+    mq.addEventListener('change', on);
+    return () => mq.removeEventListener('change', on);
+  }, []);
+  return small || weak;
+}
+
 function Nav() {
   return (
     <nav className="nav">
@@ -46,7 +60,7 @@ function Nav() {
         <a href="#work">Work</a>
         <a href="#skills">Skills</a>
         <a href={profile.blog}>Blog</a>
-        <a href="/Kartik_Gupta.pdf" target="_blank" rel="noreferrer">Resume</a>
+        <a href="/Kartik_Gupta.pdf" target="_blank" rel="noreferrer" className="keep">Resume</a>
         <a href={`mailto:${profile.email}`} className="nav-cta">Contact</a>
       </div>
     </nav>
@@ -102,12 +116,12 @@ function Overlay({ t }: { t: number }) {
 export default function App() {
   const trackRef = useRef<HTMLElement>(null);
   const t = useRunProgress(trackRef);
-  const [lowPower] = useState(() => window.matchMedia('(max-width: 760px)').matches);
+  const lowPower = useLowPower();
   const [reduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   useEffect(() => {
     if (reduced) return;
-    const lenis = new Lenis({ lerp: 0.09 });
+    const lenis = new Lenis({ lerp: 0.12 });
     let raf = 0;
     const loop = (time: number) => {
       lenis.raf(time);
@@ -126,7 +140,7 @@ export default function App() {
       <main id="top">
         <section ref={trackRef} className="track" aria-label="Career run">
           <div className="stage">
-            <Canvas shadows={!lowPower} dpr={lowPower ? [1, 1.5] : [1, 2]} camera={{ fov: 50, near: 0.1, far: 600, position: [0, 8, 12] }}>
+            <Canvas shadows dpr={lowPower ? [1, 1.5] : [1, 2]} camera={{ fov: 50, near: 0.1, far: 600, position: [0, 8, 12] }}>
               <Suspense fallback={null}>
                 <Run lowPower={lowPower} />
               </Suspense>

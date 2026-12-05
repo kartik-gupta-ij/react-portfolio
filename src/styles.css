@@ -82,14 +82,49 @@ html.lenis, html.lenis body { height: auto; }
 .btn.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); }
 .foot { margin-top: 48px; color: var(--muted); font-size: 13px; }
 
+@media (max-width: 1100px) {
+  .card { width: min(360px, calc(100vw - 32px)); padding: 20px 22px; }
+  .card h2 { font-size: 24px; }
+  .stats { gap: 10px; }
+}
 @media (max-width: 760px) {
-  .nav-links a:not(.nav-cta) { display: none; }
-  .intro { top: 16vh; }
-  .card { top: auto; bottom: 70px; right: 16px; transform: translateY(20px); }
+  .track { height: 640vh; }
+  .nav { padding: 12px 16px; }
+  .nav-links { gap: 14px; }
+  .nav-links a:not(.nav-cta):not(.keep) { display: none; }
+  .intro { top: 13svh; left: 20px; right: 20px; }
+  .intro h1 { font-size: clamp(40px, 12vw, 60px); }
+  .lede { font-size: 15px; }
+  .scroll-hint { margin-top: 24px; }
+  .card { left: 12px; right: 12px; width: auto; top: auto; bottom: 52px; max-height: 46svh; overflow: auto; padding: 18px; border-radius: 16px; transform: translateY(24px); }
   .card.show { transform: none; }
-  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .card h2 { font-size: 22px; margin-top: 8px; }
+  .card p, .card ul { font-size: 14px; }
+  .finish { bottom: 52px; }
+  .finish .eyebrow { font-size: 10px; margin-bottom: 8px; }
+  .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .stat { padding: 12px; border-radius: 12px; }
+  .stat strong { font-size: 24px; }
+  .stat span { font-size: 11px; }
+  .rail { left: 50%; transform: translateX(-50%); bottom: 20px; gap: 12px; }
   .rail .rail-label { display: none; }
+  .rail .dot { width: 9px; height: 9px; }
+  .section-title { margin-bottom: 24px; }
+  .grid { grid-template-columns: 1fr; }
+  .project { padding: 20px; }
   .skills div { grid-template-columns: 1fr; gap: 6px; }
+  .contact-links { flex-direction: column; align-items: stretch; }
+  .btn { justify-content: center; }
+}
+@media (max-height: 520px) and (orientation: landscape) {
+  .intro { top: 70px; }
+  .intro h1 { font-size: 40px; }
+  .lede, .scroll-hint { display: none; }
+  .card { top: 64px; bottom: auto; right: 16px; left: auto; width: min(340px, 46vw); max-height: calc(100svh - 120px); overflow: auto; transform: translateX(30px); }
+  .card.show { transform: none; }
+  .finish { bottom: 44px; }
+  .stats { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .stat span { display: none; }
 }
 @media (prefers-reduced-motion: reduce) {
   * { transition: none !important; animation: none !important; }

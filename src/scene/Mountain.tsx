@@ -1,150 +1,174 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
-import { RUN_LENGTH, GATE_T, FINISH_T, SLOPE, heightAt, pointAt, trackX, fbm } from './terrain';
+import { RUN_LENGTH, GATE_T, FINISH_T, SLOPE, heightAt, pointAt, trackX, fbm, ridged } from './terrain';
+import { makeSnowMaterial } from './materials';
 
-const SNOW = '#eef3fb';
-const SHADOW_BLUE = '#9fb4d6';
+const SNOW = new THREE.Color('#f7faff');
+const SNOW_SHADE = new THREE.Color('#e3ecf8');
+const ROCK = new THREE.Color('#5d5a57');
+const ROCK_DARK = new THREE.Color('#3b3936');
 
-function Terrain() {
-  const geometry = useMemo(() => {
-    const width = 260;
-    const depth = RUN_LENGTH + 160;
-    const geo = new THREE.PlaneGeometry(width, depth, 130, 290);
+/** Colour each vertex by slope: snow on gentle ground, bare rock on steep faces. */
+function paintBySlope(geo: THREE.BufferGeometry, rockFrom: number, rockTo: number) {
+  geo.computeVertexNormals();
+  const pos = geo.attributes.position as THREE.BufferAttribute;
+  const nrm = geo.attributes.normal as THREE.BufferAttribute;
+  const colors = new Float32Array(pos.count * 3);
+  const c = new THREE.Color();
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const z = pos.getZ(i);
+    const steep = 1 - nrm.getY(i);
+    const rock = THREE.MathUtils.smoothstep(steep, rockFrom, rockTo);
+    const grain = fbm(x * 0.15, z * 0.15);
+    c.copy(SNOW).lerp(SNOW_SHADE, grain * 0.6);
+    const r = ROCK.clone().lerp(ROCK_DARK, fbm(x * 0.4, z * 0.4));
+    c.lerp(r, rock);
+    colors.set([c.r, c.g, c.b], i * 3);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+}
+
+function Piste() {
+  const { geometry, material } = useMemo(() => {
+    const width = 300;
+    const depth = RUN_LENGTH + 200;
+    const geo = new THREE.PlaneGeometry(width, depth, 180, 360);
     geo.rotateX(-Math.PI / 2);
-    geo.translate(0, 0, -depth / 2 + 60);
+    geo.translate(0, 0, -depth / 2 + 70);
     const pos = geo.attributes.position as THREE.BufferAttribute;
-    const colors = new Float32Array(pos.count * 3);
-    const snow = new THREE.Color(SNOW);
-    const shade = new THREE.Color(SHADOW_BLUE);
-    const tmp = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) pos.setY(i, heightAt(pos.getX(i), pos.getZ(i)));
+    paintBySlope(geo, 0.32, 0.5);
+    return { geometry: geo, material: makeSnowMaterial({ repeat: 140, vertexColors: true }) };
+  }, []);
+  return <mesh geometry={geometry} material={material} receiveShadow />;
+}
+
+/**
+ * The surrounding range: ridged-noise massifs that rise steeply away from the
+ * run corridor, with snowfields on top and exposed rock on the steep faces.
+ */
+function Range() {
+  const { geometry, material } = useMemo(() => {
+    const size = 1500;
+    const geo = new THREE.PlaneGeometry(size, size, 260, 260);
+    geo.rotateX(-Math.PI / 2);
+    geo.translate(0, 0, -RUN_LENGTH / 2 - 120);
+    const pos = geo.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
       const z = pos.getZ(i);
-      pos.setY(i, heightAt(x, z));
-      const off = Math.abs(x - trackX(z));
-      const k = THREE.MathUtils.clamp((off - 8) / 60, 0, 1) * 0.55 + fbm(x * 0.1, z * 0.1) * 0.15;
-      tmp.copy(snow).lerp(shade, k);
-      colors.set([tmp.r, tmp.g, tmp.b], i * 3);
+      const off = Math.abs(x - trackX(Math.max(-RUN_LENGTH - 60, Math.min(60, z))));
+      const ahead = Math.max(0, -z - RUN_LENGTH - 40);
+      const away = Math.max(off - 120, ahead * 0.9);
+      const lift = THREE.MathUtils.smoothstep(away, 0, 260);
+      const peaks = ridged(x * 0.0035 + 3.1, z * 0.0035 + 7.7) * 520 + fbm(x * 0.02, z * 0.02) * 30;
+      pos.setY(i, z * SLOPE - 30 + peaks * lift);
     }
-    geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    geo.computeVertexNormals();
-    return geo;
+    paintBySlope(geo, 0.38, 0.62);
+    return { geometry: geo, material: makeSnowMaterial({ repeat: 120, vertexColors: true }) };
   }, []);
-
-  return (
-    <mesh geometry={geometry} receiveShadow>
-      <meshStandardMaterial vertexColors roughness={0.9} metalness={0} flatShading />
-    </mesh>
-  );
+  return <mesh geometry={geometry} material={material} receiveShadow />;
 }
 
-/** Groomed piste tracks: two faint grooves following the slalom line. */
-function PisteLines() {
-  const geometry = useMemo(() => {
-    const pts: THREE.Vector3[] = [];
-    const p = new THREE.Vector3();
-    for (let i = 0; i <= 400; i++) {
-      pointAt(i / 400, p);
-      pts.push(p.clone().add(new THREE.Vector3(0, 0.05, 0)));
-    }
-    return new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts), 600, 0.08, 4, false);
-  }, []);
-  return (
-    <mesh geometry={geometry}>
-      <meshBasicMaterial color="#c9d6ea" transparent opacity={0.8} />
-    </mesh>
-  );
-}
-
+/** Spruce trees: three tiers of foliage with snow resting on each tier. */
 function Trees() {
-  const { matrices, count } = useMemo(() => {
+  const { matrices, count, tiers, caps, trunk } = useMemo(() => {
     const m: THREE.Matrix4[] = [];
     let seed = 7;
     const rnd = () => {
       seed = (seed * 16807) % 2147483647;
       return seed / 2147483647;
     };
-    for (let i = 0; i < 900 && m.length < 420; i++) {
+    for (let i = 0; i < 1400 && m.length < 520; i++) {
       const z = 40 - rnd() * (RUN_LENGTH + 140);
       const side = rnd() < 0.5 ? -1 : 1;
-      const x = trackX(z) + side * (16 + rnd() * 95);
-      const s = 1.6 + rnd() * 2.4;
+      const x = trackX(z) + side * (15 + rnd() * 110);
       if (z > -30 && Math.abs(x - trackX(z)) < 45) continue;
+      const s = 1.4 + rnd() * 2.2;
       const y = heightAt(x, z);
-      const mat = new THREE.Matrix4().compose(
-        new THREE.Vector3(x, y + s * 1.6, z),
-        new THREE.Quaternion().setFromEuler(new THREE.Euler(0, rnd() * Math.PI, 0)),
-        new THREE.Vector3(s, s, s),
+      m.push(
+        new THREE.Matrix4().compose(
+          new THREE.Vector3(x, y, z),
+          new THREE.Quaternion().setFromEuler(new THREE.Euler((rnd() - 0.5) * 0.08, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.08)),
+          new THREE.Vector3(s, s * (0.9 + rnd() * 0.3), s),
+        ),
       );
-      m.push(mat);
     }
-    return { matrices: m, count: m.length };
+    const tierGeos: THREE.BufferGeometry[] = [];
+    const capGeos: THREE.BufferGeometry[] = [];
+    [
+      [1.25, 2.2, 1.6],
+      [0.95, 1.9, 2.7],
+      [0.62, 1.6, 3.7],
+    ].forEach(([r, h, y]) => {
+      tierGeos.push(new THREE.ConeGeometry(r, h, 9, 1).translate(0, y, 0));
+      capGeos.push(new THREE.ConeGeometry(r * 0.78, h * 0.42, 9, 1).translate(0, y + h * 0.3, 0));
+    });
+    return {
+      matrices: m,
+      count: m.length,
+      tiers: mergeGeometries(tierGeos),
+      caps: mergeGeometries(capGeos),
+      trunk: new THREE.CylinderGeometry(0.12, 0.18, 1.2, 6).translate(0, 0.5, 0),
+    };
   }, []);
-
-  const capGeometry = useMemo(() => new THREE.ConeGeometry(0.72, 1.6, 6).translate(0, 1.15, 0), []);
 
   const setMatrices = (mesh: THREE.InstancedMesh | null) => {
     if (!mesh) return;
     matrices.forEach((mat, i) => mesh.setMatrixAt(i, mat));
     mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
   };
 
   return (
     <group>
-      <instancedMesh ref={setMatrices} args={[undefined, undefined, count]} castShadow>
-        <coneGeometry args={[1, 3.6, 6]} />
-        <meshStandardMaterial color="#1f3b4d" flatShading roughness={1} />
+      <instancedMesh ref={setMatrices} args={[trunk, undefined, count]} castShadow>
+        <meshStandardMaterial color="#3a2a1e" roughness={1} />
       </instancedMesh>
-      <instancedMesh ref={setMatrices} args={[capGeometry, undefined, count]}>
-        <meshStandardMaterial color="#f4f8ff" flatShading roughness={1} />
+      <instancedMesh ref={setMatrices} args={[tiers, undefined, count]} castShadow receiveShadow>
+        <meshStandardMaterial color="#1d3a2f" roughness={0.95} />
+      </instancedMesh>
+      <instancedMesh ref={setMatrices} args={[caps, undefined, count]} castShadow receiveShadow>
+        <meshStandardMaterial color="#f4f8ff" roughness={0.6} />
       </instancedMesh>
     </group>
   );
 }
 
-/** Distant peaks that frame the run. */
-function Peaks() {
-  // Peaks sit below the slope line and well away from the run, so the piste never cuts through one.
-  const peaks = useMemo(() => {
-    const spots: [number, number, number][] = [
-      [-190, -120, 80], [-150, -300, 110], [175, -200, 95], [210, -380, 120],
-      [-60, -620, 170], [90, -650, 190], [-230, -560, 150], [250, -590, 160],
-    ];
-    return spots.map(([x, z, h]) => [x, z * SLOPE - h * 0.35, z, h]);
-  }, []);
-  return (
-    <group>
-      {peaks.map(([x, y, z, h], i) => (
-        <group key={i} position={[x, y, z]}>
-          <mesh>
-            <coneGeometry args={[h * 0.9, h, 5]} />
-            <meshStandardMaterial color="#7f95b8" flatShading roughness={1} />
-          </mesh>
-          <mesh position={[0, h * 0.32, 0]}>
-            <coneGeometry args={[h * 0.33, h * 0.37, 5]} />
-            <meshStandardMaterial color="#f4f8ff" flatShading roughness={1} />
-          </mesh>
-        </group>
-      ))}
-    </group>
-  );
+/** Minimal merge for non-indexed cone geometries (avoids pulling in BufferGeometryUtils). */
+function mergeGeometries(geos: THREE.BufferGeometry[]) {
+  const parts = geos.map((g) => g.toNonIndexed());
+  const total = parts.reduce((n, g) => n + g.attributes.position.count, 0);
+  const pos = new Float32Array(total * 3);
+  const nrm = new Float32Array(total * 3);
+  let o = 0;
+  parts.forEach((g) => {
+    pos.set(g.attributes.position.array as Float32Array, o * 3);
+    nrm.set(g.attributes.normal.array as Float32Array, o * 3);
+    o += g.attributes.position.count;
+  });
+  const out = new THREE.BufferGeometry();
+  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  out.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
+  return out;
 }
 
 function Gate({ t, index }: { t: number; index: number }) {
   const p = pointAt(t);
-  const color = index % 2 === 0 ? '#ff5a36' : '#2f6bff';
+  const color = index % 2 === 0 ? '#e63b1f' : '#1f55e6';
   const half = 4.2;
   return (
     <group position={[p.x, p.y, p.z]}>
       {[-half, half].map((dx) => (
         <group key={dx} position={[dx, heightAt(p.x + dx, p.z) - p.y, 0]}>
           <mesh position={[0, 1.6, 0]} castShadow>
-            <cylinderGeometry args={[0.07, 0.07, 3.2, 6]} />
-            <meshStandardMaterial color="#f5f5f5" />
+            <cylinderGeometry args={[0.05, 0.05, 3.2, 8]} />
+            <meshStandardMaterial color={color} roughness={0.35} metalness={0.1} />
           </mesh>
-          <mesh position={[dx < 0 ? 0.55 : -0.55, 2.6, 0]} castShadow>
-            <boxGeometry args={[1.1, 0.9, 0.04]} />
-            <meshStandardMaterial color={color} roughness={0.6} />
+          <mesh position={[dx < 0 ? 0.55 : -0.55, 2.55, 0]} castShadow>
+            <boxGeometry args={[1.1, 0.95, 0.02]} />
+            <meshPhysicalMaterial color={color} emissive={color} emissiveIntensity={0.25} roughness={0.5} sheen={1} sheenColor="#ffffff" side={THREE.DoubleSide} />
           </mesh>
         </group>
       ))}
@@ -159,12 +183,12 @@ function FinishArch() {
       {[-7, 7].map((dx) => (
         <mesh key={dx} position={[dx, 3.5, 0]} castShadow>
           <boxGeometry args={[0.6, 7, 0.6]} />
-          <meshStandardMaterial color="#111827" />
+          <meshStandardMaterial color="#111827" roughness={0.3} metalness={0.6} />
         </mesh>
       ))}
       <mesh position={[0, 7.2, 0]} castShadow>
         <boxGeometry args={[14.6, 1.6, 0.5]} />
-        <meshStandardMaterial color="#ff5a36" />
+        <meshPhysicalMaterial color="#e63b1f" roughness={0.35} clearcoat={0.6} />
       </mesh>
     </group>
   );
@@ -173,10 +197,9 @@ function FinishArch() {
 export function Mountain() {
   return (
     <group>
-      <Terrain />
-      <PisteLines />
+      <Piste />
+      <Range />
       <Trees />
-      <Peaks />
       {GATE_T.map((t, i) => (
         <Gate key={t} t={t} index={i} />
       ))}

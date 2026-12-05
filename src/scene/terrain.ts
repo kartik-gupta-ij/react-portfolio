@@ -50,7 +50,7 @@ export function heightAt(x: number, z: number) {
   const off = Math.abs(x - trackX(z));
   const rough = THREE.MathUtils.smoothstep(off, 6, 26);
   const bumps = fbm(x * 0.06, z * 0.06) * 6 * rough + fbm(x * 0.2, z * 0.2) * 0.6;
-  const banks = Math.pow(Math.max(0, off - 18) * 0.12, 2) * 2.2;
+  const banks = Math.min(70, Math.pow(Math.max(0, off - 18) * 0.12, 2) * 2.2);
   return base + bumps + banks;
 }
 
@@ -59,4 +59,34 @@ export function pointAt(t: number, target = new THREE.Vector3()) {
   const z = -t * RUN_LENGTH;
   const x = trackX(z);
   return target.set(x, heightAt(x, z), z);
+}
+
+/** Ridged multifractal noise: sharp crests like real alpine ridgelines. */
+export function ridged(x: number, z: number) {
+  let total = 0;
+  let amp = 0.5;
+  let freq = 1;
+  let weight = 1;
+  for (let i = 0; i < 6; i++) {
+    let n = 1 - Math.abs(smoothNoise(x * freq, z * freq) * 2 - 1);
+    n *= n * weight;
+    weight = THREE.MathUtils.clamp(n * 2, 0, 1);
+    total += n * amp;
+    amp *= 0.5;
+    freq *= 2.1;
+  }
+  return total;
+}
+
+/** Curvature of the slalom line at progress t (1 / turn radius, signed). */
+export function curvatureAt(t: number) {
+  const e = 0.002;
+  const a = pointAt(Math.max(0, t - e));
+  const b = pointAt(t);
+  const c = pointAt(Math.min(1, t + e));
+  const d1 = new THREE.Vector2(b.x - a.x, b.z - a.z);
+  const d2 = new THREE.Vector2(c.x - b.x, c.z - b.z);
+  const ang = Math.atan2(d1.x * d2.y - d1.y * d2.x, d1.dot(d2));
+  const len = (d1.length() + d2.length()) / 2 || 1;
+  return ang / len;
 }
