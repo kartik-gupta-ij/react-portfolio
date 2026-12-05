@@ -46,6 +46,7 @@ function Nav() {
         <a href="#work">Work</a>
         <a href="#skills">Skills</a>
         <a href={profile.blog}>Blog</a>
+        <a href="/Kartik_Gupta.pdf" target="_blank" rel="noreferrer">Resume</a>
         <a href={`mailto:${profile.email}`} className="nav-cta">Contact</a>
       </div>
     </nav>
@@ -165,6 +166,7 @@ export default function App() {
             <a className="btn" href={`mailto:${profile.email}`}>{profile.email}</a>
             <a className="btn ghost" href={profile.linkedin} target="_blank" rel="noreferrer">LinkedIn ↗</a>
             <a className="btn ghost" href={profile.github} target="_blank" rel="noreferrer">GitHub ↗</a>
+            <a className="btn ghost" href="/Kartik_Gupta.pdf" target="_blank" rel="noreferrer">Resume (PDF)</a>
           </div>
           <p className="foot">{profile.name} · {profile.location}</p>
         </section>
