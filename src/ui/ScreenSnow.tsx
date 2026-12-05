@@ -100,6 +100,8 @@ export function ScreenSnow({ active }: { active: boolean }) {
     let raf = 0;
     let last = performance.now();
     let cooldown = 0;
+    let exposure = 0;
+    let nextHit = 0.15;
 
     const addBead = (x: number, y: number, r: number) => {
       if (beads.length >= MAX_BEADS) beads.shift();
@@ -159,9 +161,14 @@ export function ScreenSnow({ active }: { active: boolean }) {
       last = now;
       cooldown -= dt;
       // Only hard, fast carves throw snow far enough to reach the camera.
-      const reach = THREE_CLAMP(1 - (ski.camDistance - 9) / 12);
-      if (cooldown <= 0 && Math.random() < Math.pow(ski.carve, 1.5) * reach * 10 * dt) {
+      // Snow reaching the lens accumulates with sustained hard carving close to the
+      // camera; once enough has been thrown, a clump lands. Gentle skiing throws none.
+      const reach = THREE_CLAMP(1 - (ski.camDistance - 10) / 16);
+      exposure += Math.pow(ski.carve, 1.5) * reach * dt;
+      if (cooldown <= 0 && exposure > nextHit) {
         spawn();
+        exposure = 0;
+        nextHit = 0.12 + Math.random() * 0.25;
         cooldown = 0.35;
       }
       while (lens.forced > 0) {
