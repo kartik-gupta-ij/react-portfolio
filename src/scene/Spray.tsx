@@ -51,7 +51,7 @@ function Powder({ count }: { count: number }) {
             if (d > 0.5) discard;
             float soft = smoothstep(0.5, 0.05, d);
             // sunlit top, faintly blue underside, like backlit powder
-            vec3 col = mix(vec3(0.86, 0.91, 0.98), vec3(1.0), smoothstep(0.3, -0.3, c.y));
+            vec3 col = mix(vec3(0.80, 0.86, 0.95), vec3(1.0), smoothstep(0.3, -0.3, c.y));
             gl_FragColor = vec4(col, soft * vAlpha);
           }`,
       }),
@@ -85,7 +85,7 @@ function Powder({ count }: { count: number }) {
       s.vel[i * 3 + 1] = ski.vel.y * 0.4 + lift;
       s.vel[i * 3 + 2] = ski.vel.z * 0.55 + ski.right.z * outward * lateral + (Math.random() - 0.5) * 1.2;
       s.maxLife[i] = s.life[i] = 0.9 + Math.random() * 1.1;
-      s.size[i] = 0.05 + Math.random() * 0.14;
+      s.size[i] = 0.07 + Math.random() * 0.18;
       debug.sprayEmitted++;
     }
 
@@ -221,7 +221,7 @@ function Chunks({ count }: { count: number }) {
   return (
     <instancedMesh ref={ref} args={[undefined, undefined, count]} castShadow frustumCulled={false}>
       <icosahedronGeometry args={[1, 0]} />
-      <meshStandardMaterial color="#ffffff" roughness={0.75} flatShading />
+      <meshStandardMaterial color="#ffffff" emissive="#dfe8f5" emissiveIntensity={0.35} roughness={0.85} />
     </instancedMesh>
   );
 }

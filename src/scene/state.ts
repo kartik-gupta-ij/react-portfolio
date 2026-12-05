@@ -32,12 +32,15 @@ export const debug = {
   envLoaded: false,
 };
 
+/** Test hook: queue snow hits on the lens without having to ride for them. */
+export const lens = { forced: 0 };
+
 declare global {
   interface Window {
-    __ski?: { ski: typeof ski; debug: typeof debug };
+    __ski?: { ski: typeof ski; debug: typeof debug; splash: (n?: number) => void };
   }
 }
 
 if (typeof window !== 'undefined') {
-  window.__ski = { ski, debug };
+  window.__ski = { ski, debug, splash: (n = 1) => void (lens.forced += n) };
 }
