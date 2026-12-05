@@ -55,6 +55,8 @@ test.describe('ski run portfolio', () => {
     const d = await read(page);
     expect(d.debug.frames).toBeGreaterThan(20);
     expect(d.debug.trailSegments).toBe(0); // no trail before the skier has moved
+    // the realistic skier model (and the Gulmarg terrain) load and replace the stand-ins
+    await page.waitForFunction(() => (window.__ski!.debug as { skierModel: string }).skierModel === 'skiing-lady', null, { timeout: 30_000 });
   });
 
   test('scrolling drives the skier: gates, cards, rail, trail and finish', async ({ page }, info) => {
@@ -134,6 +136,12 @@ test.describe('ski run portfolio', () => {
     expect(pdf.headers()['content-type']).toContain('pdf');
     const text = await page.locator('body').innerText();
     expect(text).not.toMatch(/relocat/i);
+    // CC BY attribution for the skier model is on the page
+    await expect(page.locator('.credits')).toContainText('Skiing Lady');
+    await expect(page.locator('.credits a[href*="creativecommons.org/licenses/by/4.0"]')).toBeAttached();
+    for (const asset of ['/assets/skier.glb', '/assets/gulmarg_terrarium.png', '/assets/snow_nor_gl.jpg', '/assets/sky_snow_1k.hdr']) {
+      expect((await request.get(asset)).status(), asset).toBe(200);
+    }
   });
 
   test('responsive layout: no sideways scroll, card and nav fit', async ({ page }, info) => {

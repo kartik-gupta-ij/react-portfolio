@@ -1,7 +1,8 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import * as THREE from 'three';
 import { RUN_LENGTH, SLOPE, heightAt, trackX, fbm, ridged } from './terrain';
 import { Forest } from './Forest';
+import { loadGulmarg, gulmargHeight, METRES_PER_UNIT } from './gulmarg';
 import { Gates } from './Gates';
 import { makeSnowMaterial } from './materials';
 
@@ -47,32 +48,53 @@ function Piste({ lowPower }: { lowPower: boolean }) {
 }
 
 /**
- * The surrounding range: ridged-noise massifs that rise steeply away from the
- * run corridor, with snowfields on top and exposed rock on the steep faces.
+ * The surrounding range, from real elevation data around Gulmarg (see gulmarg.ts).
+ * Close to the piste the valley stays groomed; away from it the real ridgelines rise,
+ * with snowfields on gentle ground and bare rock on the steep faces. Until the
+ * heightmap has loaded, a procedural range of the same scale stands in.
  */
 function Range({ lowPower }: { lowPower: boolean }) {
+  const [real, setReal] = useState<Float32Array | null>(null);
+  useEffect(() => {
+    let alive = true;
+    loadGulmarg()
+      .then((h) => alive && setReal(h))
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   const { geometry, material } = useMemo(() => {
-    const size = 1500;
-    const geo = new THREE.PlaneGeometry(size, size, lowPower ? 150 : 260, lowPower ? 150 : 260);
+    const size = 2600;
+    const seg = lowPower ? 170 : 300;
+    const geo = new THREE.PlaneGeometry(size, size, seg, seg);
     geo.rotateX(-Math.PI / 2);
-    geo.translate(0, 0, -RUN_LENGTH / 2 - 120);
+    geo.translate(0, 0, -RUN_LENGTH / 2 - 500);
     const pos = geo.attributes.position as THREE.BufferAttribute;
+    const base = real ? gulmargHeight(real, 0, 0) : 0;
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
       const z = pos.getZ(i);
       const off = Math.abs(x - trackX(Math.max(-RUN_LENGTH - 60, Math.min(60, z))));
       const ahead = Math.max(0, -z - RUN_LENGTH - 20);
-      // Beside the run: steep massifs. Ahead of the finish: the valley keeps dropping
-      // away, with a far ridge on the horizon, so the view always reads as downhill.
-      const side = THREE.MathUtils.smoothstep(off - 110, 0, 240);
-      const farRidge = THREE.MathUtils.smoothstep(ahead, 380, 700);
-      const peaks = ridged(x * 0.0035 + 3.1, z * 0.0035 + 7.7) * 560 + fbm(x * 0.02, z * 0.02) * 30;
-      const valley = -ahead * 0.55;
-      pos.setY(i, z * SLOPE - 30 + valley + peaks * Math.max(side, farRidge));
+      const side = THREE.MathUtils.smoothstep(off - 45, 0, 200);
+      const farRidge = THREE.MathUtils.smoothstep(ahead, 300, 900);
+      const lift = Math.max(side, farRidge);
+      let relief: number;
+      if (real) {
+        // real relief relative to the start of the run, in scene units
+        relief = Math.max(0, (gulmargHeight(real, x, z) - base) / METRES_PER_UNIT + 140) + fbm(x * 0.05, z * 0.05) * 4;
+      } else {
+        relief = ridged(x * 0.0035 + 3.1, z * 0.0035 + 7.7) * 560;
+      }
+      const valley = -ahead * 0.45;
+      pos.setY(i, z * SLOPE - 30 + valley + relief * lift);
     }
-    paintBySlope(geo, 0.38, 0.62);
-    return { geometry: geo, material: makeSnowMaterial({ repeat: 120, vertexColors: true }) };
-  }, [lowPower]);
+    paintBySlope(geo, 0.36, 0.6);
+    return { geometry: geo, material: makeSnowMaterial({ repeat: 200, vertexColors: true }) };
+  }, [lowPower, real]);
+  useEffect(() => () => geometry.dispose(), [geometry]);
   return <mesh geometry={geometry} material={material} receiveShadow />;
 }
 

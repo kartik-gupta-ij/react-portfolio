@@ -205,6 +205,13 @@ export default function App() {
             <a className="btn ghost" href="/Kartik_Gupta.pdf" target="_blank" rel="noreferrer">Resume (PDF)</a>
           </div>
           <p className="foot">{profile.name} · {profile.location}</p>
+          <p className="credits">
+            Skier: <a href="https://sketchfab.com/3d-models/skiing-lady-52aabb1e0773487b93a6e56d0f0b875b" target="_blank" rel="noreferrer">“Skiing Lady” by lancehuang526</a>,{' '}
+            <a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noreferrer">CC BY 4.0</a>. Terrain: Gulmarg elevation from{' '}
+            <a href="https://registry.opendata.aws/terrain-tiles/" target="_blank" rel="noreferrer">AWS Terrain Tiles</a>. Snow textures and sky lighting:{' '}
+            <a href="https://polyhaven.com" target="_blank" rel="noreferrer">Poly Haven</a> (CC0). Trees:{' '}
+            <a href="https://github.com/dgreenheck/ez-tree" target="_blank" rel="noreferrer">EZ-Tree</a> (MIT).
+          </p>
         </section>
       </main>
       {/* Vercel's analytics script only exists on Vercel; loading it locally 404s. */}

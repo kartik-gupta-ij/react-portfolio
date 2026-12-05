@@ -51,7 +51,8 @@ export function heightAt(x: number, z: number) {
   const rough = THREE.MathUtils.smoothstep(off, 6, 26);
   // The groomed piste is nearly smooth; small surface texture grows away from it.
   const bumps = fbm(x * 0.06, z * 0.06) * 6 * rough + fbm(x * 0.2, z * 0.2) * (0.12 + 0.5 * rough);
-  const banks = Math.min(70, Math.pow(Math.max(0, off - 18) * 0.12, 2) * 2.2);
+  // gentle rolls up to the tree line; the real Gulmarg terrain forms the valley sides beyond
+  const banks = Math.min(14, Math.pow(Math.max(0, off - 18) * 0.12, 2) * 2.2);
   return base + bumps + banks;
 }
 

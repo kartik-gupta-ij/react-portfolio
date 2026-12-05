@@ -4,7 +4,8 @@ import * as THREE from 'three';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { Mountain } from './Mountain';
-import { Skier, type SkierMotion } from './Skier';
+import { type SkierMotion } from './Skier';
+import { SkierModel } from './RealSkier';
 import { Tracks } from './Tracks';
 import { Spray } from './Spray';
 import { ski, debug } from './state';
@@ -224,7 +225,7 @@ export function Run({ lowPower }: { lowPower: boolean }) {
     <>
       <Atmosphere />
       <SnowLighting />
-      <fog attach="fog" args={['#cfdced', 80, 560]} />
+      <fog attach="fog" args={['#d3deec', 120, 1900]} />
       <hemisphereLight args={['#eef4ff', '#b7c6de', 0.6]} />
       <directionalLight
         ref={sun}
@@ -245,7 +246,9 @@ export function Run({ lowPower }: { lowPower: boolean }) {
       <Mountain lowPower={lowPower} />
       <Tracks samples={lowPower ? 900 : 1600} />
       <Spray lowPower={lowPower} />
-      <Skier ref={skier} motion={motion} />
+      <group ref={skier}>
+        <SkierModel motion={motion} />
+      </group>
       <Snow count={lowPower ? 600 : 1800} />
     </>
   );

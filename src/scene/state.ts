@@ -30,6 +30,7 @@ export const debug = {
   lowPower: false,
   treeTrisPerVariantSet: 0,
   envLoaded: false,
+  skierModel: 'loading' as string,
 };
 
 /** Test hook: queue snow hits on the lens without having to ride for them. */
