@@ -3,7 +3,16 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 
 /** Shared motion state written by the run each frame. */
-export type SkierMotion = { lean: number; speed: number };
+export type SkierMotion = {
+  lean: number;
+  speed: number;
+  /** Angle between the skis and the fall line; the upper body counter-rotates against it. */
+  counter: number;
+  /** 0..1 pulse when the new inside pole touches the snow at a turn transition. */
+  plant: number;
+  /** Which arm plants: -1 left, 1 right. */
+  plantSide: number;
+};
 
 const C = {
   jacket: '#ff5a36',
@@ -80,56 +89,6 @@ function Ski({ side }: { side: number }) {
   );
 }
 
-/** Snow kicked up by the skis, stronger in hard turns. */
-function Spray({ motion }: { motion: React.MutableRefObject<SkierMotion> }) {
-  const COUNT = 140;
-  const ref = useRef<THREE.Points>(null);
-  const data = useMemo(() => {
-    const pos = new Float32Array(COUNT * 3);
-    const vel = new Float32Array(COUNT * 3);
-    const life = new Float32Array(COUNT);
-    return { pos, vel, life };
-  }, []);
-  let cursor = 0;
-
-  useFrame((_, dt) => {
-    const pts = ref.current;
-    if (!pts) return;
-    const { pos, vel, life } = data;
-    const m = motion.current;
-    const intensity = Math.min(1, Math.abs(m.lean) * 1.6) * Math.min(1, m.speed * 3);
-    const spawn = Math.floor(intensity * 6);
-    for (let s = 0; s < spawn; s++) {
-      const i = cursor++ % COUNT;
-      const side = Math.sign(m.lean) || 1;
-      pos.set([side * 0.25 + (Math.random() - 0.5) * 0.2, 0.05, 0.3 + Math.random() * 0.4], i * 3);
-      vel.set([side * (0.6 + Math.random()), 0.8 + Math.random() * 1.2, 1 + Math.random() * 1.5], i * 3);
-      life[i] = 0.6 + Math.random() * 0.4;
-    }
-    for (let i = 0; i < COUNT; i++) {
-      if (life[i] <= 0) {
-        pos[i * 3 + 1] = -100;
-        continue;
-      }
-      life[i] -= dt;
-      vel[i * 3 + 1] -= 3.5 * dt;
-      pos[i * 3] += vel[i * 3] * dt;
-      pos[i * 3 + 1] += vel[i * 3 + 1] * dt;
-      pos[i * 3 + 2] += vel[i * 3 + 2] * dt;
-    }
-    pts.geometry.attributes.position.needsUpdate = true;
-  });
-
-  return (
-    <points ref={ref} frustumCulled={false}>
-      <bufferGeometry>
-        <bufferAttribute attach="attributes-position" args={[data.pos, 3]} />
-      </bufferGeometry>
-      <pointsMaterial color="#ffffff" size={0.09} sizeAttenuation transparent opacity={0.85} depthWrite={false} />
-    </points>
-  );
-}
-
 /**
  * A stylised skier in a carving crouch, facing -z. Joints are nested groups,
  * so the pose (knee bend, hip lean, pole plants) is animated rather than baked.
@@ -181,17 +140,19 @@ export const Skier = forwardRef<THREE.Group, { motion: React.MutableRefObject<Sk
       const z = -SHIN * Math.sin(ankle) + THIGH * Math.sin(knee - ankle);
       pelvis.current.position.set(0, y, z);
       // Torso leans forward ~30° over the skis (the root is already pitched with the slope).
-      pelvis.current.rotation.set(-0.42 - crouch * 0.15, 0, -m.lean * 0.3);
+      // Angulation: hips go into the turn but the upper body tips back out, keeping the
+      // shoulders nearly level. Counter-rotation: the chest keeps facing down the fall line.
+      pelvis.current.rotation.set(-0.42 - crouch * 0.15, -m.counter * 0.65, -m.lean * 0.55);
     }
 
-    // Pole plants: arms swing forward on a beat, the inside arm leads in a turn.
+    // Pole plant (from ski technique): at each turn transition the new inside pole
+    // swings forward and touches the snow, then the hand recovers in front of the hip.
     [0, 1].forEach((i) => {
       const side = i === 0 ? -1 : 1;
-      const phase = Math.sin(time * 2.4 + (side < 0 ? 0 : Math.PI));
-      const plant = Math.max(0, phase) * 0.35 + (side * Math.sign(m.lean) > 0 ? Math.abs(m.lean) * 0.4 : 0);
-      // Upper arms reach forward and slightly out; elbows bend so hands sit in front of the hips.
-      shoulders.current[i]?.rotation.set(1.05 + plant, 0, side * 0.22);
-      elbows.current[i]?.rotation.set(0.75 - plant * 0.3, 0, 0);
+      const planting = side === m.plantSide ? m.plant : 0;
+      const insideReach = side * Math.sign(m.lean) > 0 ? Math.abs(m.lean) * 0.25 : 0;
+      shoulders.current[i]?.rotation.set(1.0 + planting * 0.55 + insideReach, 0, side * (0.22 + planting * 0.1));
+      elbows.current[i]?.rotation.set(0.8 - planting * 0.45, 0, 0);
     });
 
     // Eyes stay level, looking down the hill.
@@ -330,7 +291,6 @@ export const Skier = forwardRef<THREE.Group, { motion: React.MutableRefObject<Sk
           })}
         </group>
 
-        <Spray motion={motion} />
       </group>
     </group>
   );

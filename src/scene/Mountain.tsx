@@ -1,6 +1,8 @@
 import { useMemo } from 'react';
 import * as THREE from 'three';
-import { RUN_LENGTH, GATE_T, FINISH_T, SLOPE, heightAt, pointAt, trackX, fbm, ridged } from './terrain';
+import { RUN_LENGTH, SLOPE, heightAt, trackX, fbm, ridged } from './terrain';
+import { Forest } from './Forest';
+import { Gates } from './Gates';
 import { makeSnowMaterial } from './materials';
 
 const SNOW = new THREE.Color('#ffffff');
@@ -29,18 +31,18 @@ function paintBySlope(geo: THREE.BufferGeometry, rockFrom: number, rockTo: numbe
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 }
 
-function Piste() {
+function Piste({ lowPower }: { lowPower: boolean }) {
   const { geometry, material } = useMemo(() => {
     const width = 300;
     const depth = RUN_LENGTH + 200;
-    const geo = new THREE.PlaneGeometry(width, depth, 180, 360);
+    const geo = new THREE.PlaneGeometry(width, depth, lowPower ? 120 : 180, lowPower ? 240 : 360);
     geo.rotateX(-Math.PI / 2);
     geo.translate(0, 0, -depth / 2 + 70);
     const pos = geo.attributes.position as THREE.BufferAttribute;
     for (let i = 0; i < pos.count; i++) pos.setY(i, heightAt(pos.getX(i), pos.getZ(i)));
     paintBySlope(geo, 0.32, 0.5);
     return { geometry: geo, material: makeSnowMaterial({ repeat: 140, vertexColors: true }) };
-  }, []);
+  }, [lowPower]);
   return <mesh geometry={geometry} material={material} receiveShadow />;
 }
 
@@ -48,10 +50,10 @@ function Piste() {
  * The surrounding range: ridged-noise massifs that rise steeply away from the
  * run corridor, with snowfields on top and exposed rock on the steep faces.
  */
-function Range() {
+function Range({ lowPower }: { lowPower: boolean }) {
   const { geometry, material } = useMemo(() => {
     const size = 1500;
-    const geo = new THREE.PlaneGeometry(size, size, 260, 260);
+    const geo = new THREE.PlaneGeometry(size, size, lowPower ? 150 : 260, lowPower ? 150 : 260);
     geo.rotateX(-Math.PI / 2);
     geo.translate(0, 0, -RUN_LENGTH / 2 - 120);
     const pos = geo.attributes.position as THREE.BufferAttribute;
@@ -70,143 +72,17 @@ function Range() {
     }
     paintBySlope(geo, 0.38, 0.62);
     return { geometry: geo, material: makeSnowMaterial({ repeat: 120, vertexColors: true }) };
-  }, []);
+  }, [lowPower]);
   return <mesh geometry={geometry} material={material} receiveShadow />;
 }
 
-/** Spruce trees: three tiers of foliage with snow resting on each tier. */
-function Trees() {
-  const { matrices, count, tiers, caps, trunk } = useMemo(() => {
-    const m: THREE.Matrix4[] = [];
-    let seed = 7;
-    const rnd = () => {
-      seed = (seed * 16807) % 2147483647;
-      return seed / 2147483647;
-    };
-    for (let i = 0; i < 1400 && m.length < 520; i++) {
-      const z = 40 - rnd() * (RUN_LENGTH + 140);
-      const side = rnd() < 0.5 ? -1 : 1;
-      const x = trackX(z) + side * (15 + rnd() * 110);
-      if (z > -30 && Math.abs(x - trackX(z)) < 45) continue;
-      const s = 1.4 + rnd() * 2.2;
-      const y = heightAt(x, z);
-      m.push(
-        new THREE.Matrix4().compose(
-          new THREE.Vector3(x, y, z),
-          new THREE.Quaternion().setFromEuler(new THREE.Euler((rnd() - 0.5) * 0.08, rnd() * Math.PI * 2, (rnd() - 0.5) * 0.08)),
-          new THREE.Vector3(s, s * (0.9 + rnd() * 0.3), s),
-        ),
-      );
-    }
-    const tierGeos: THREE.BufferGeometry[] = [];
-    const capGeos: THREE.BufferGeometry[] = [];
-    [
-      [1.25, 2.2, 1.6],
-      [0.95, 1.9, 2.7],
-      [0.62, 1.6, 3.7],
-    ].forEach(([r, h, y]) => {
-      tierGeos.push(new THREE.ConeGeometry(r, h, 9, 1).translate(0, y, 0));
-      capGeos.push(new THREE.ConeGeometry(r * 0.78, h * 0.42, 9, 1).translate(0, y + h * 0.3, 0));
-    });
-    return {
-      matrices: m,
-      count: m.length,
-      tiers: mergeGeometries(tierGeos),
-      caps: mergeGeometries(capGeos),
-      trunk: new THREE.CylinderGeometry(0.12, 0.18, 1.2, 6).translate(0, 0.5, 0),
-    };
-  }, []);
-
-  const setMatrices = (mesh: THREE.InstancedMesh | null) => {
-    if (!mesh) return;
-    matrices.forEach((mat, i) => mesh.setMatrixAt(i, mat));
-    mesh.instanceMatrix.needsUpdate = true;
-    mesh.computeBoundingSphere();
-  };
-
+export function Mountain({ lowPower }: { lowPower: boolean }) {
   return (
     <group>
-      <instancedMesh ref={setMatrices} args={[trunk, undefined, count]} castShadow>
-        <meshStandardMaterial color="#3a2a1e" roughness={1} />
-      </instancedMesh>
-      <instancedMesh ref={setMatrices} args={[tiers, undefined, count]} castShadow receiveShadow>
-        <meshStandardMaterial color="#1d3a2f" roughness={0.95} />
-      </instancedMesh>
-      <instancedMesh ref={setMatrices} args={[caps, undefined, count]} castShadow receiveShadow>
-        <meshStandardMaterial color="#f4f8ff" roughness={0.6} />
-      </instancedMesh>
-    </group>
-  );
-}
-
-/** Minimal merge for non-indexed cone geometries (avoids pulling in BufferGeometryUtils). */
-function mergeGeometries(geos: THREE.BufferGeometry[]) {
-  const parts = geos.map((g) => g.toNonIndexed());
-  const total = parts.reduce((n, g) => n + g.attributes.position.count, 0);
-  const pos = new Float32Array(total * 3);
-  const nrm = new Float32Array(total * 3);
-  let o = 0;
-  parts.forEach((g) => {
-    pos.set(g.attributes.position.array as Float32Array, o * 3);
-    nrm.set(g.attributes.normal.array as Float32Array, o * 3);
-    o += g.attributes.position.count;
-  });
-  const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  out.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
-  return out;
-}
-
-function Gate({ t, index }: { t: number; index: number }) {
-  const p = pointAt(t);
-  const color = index % 2 === 0 ? '#e63b1f' : '#1f55e6';
-  const half = 4.2;
-  return (
-    <group position={[p.x, p.y, p.z]}>
-      {[-half, half].map((dx) => (
-        <group key={dx} position={[dx, heightAt(p.x + dx, p.z) - p.y, 0]}>
-          <mesh position={[0, 1.6, 0]} castShadow>
-            <cylinderGeometry args={[0.05, 0.05, 3.2, 8]} />
-            <meshStandardMaterial color={color} roughness={0.35} metalness={0.1} />
-          </mesh>
-          <mesh position={[dx < 0 ? 0.55 : -0.55, 2.55, 0]} castShadow>
-            <boxGeometry args={[1.1, 0.95, 0.02]} />
-            <meshPhysicalMaterial color={color} emissive={color} emissiveIntensity={0.25} roughness={0.5} sheen={1} sheenColor="#ffffff" side={THREE.DoubleSide} />
-          </mesh>
-        </group>
-      ))}
-    </group>
-  );
-}
-
-function FinishArch() {
-  const p = pointAt(FINISH_T);
-  return (
-    <group position={[p.x, p.y, p.z]}>
-      {[-7, 7].map((dx) => (
-        <mesh key={dx} position={[dx, 3.5, 0]} castShadow>
-          <boxGeometry args={[0.6, 7, 0.6]} />
-          <meshStandardMaterial color="#111827" roughness={0.3} metalness={0.6} />
-        </mesh>
-      ))}
-      <mesh position={[0, 7.2, 0]} castShadow>
-        <boxGeometry args={[14.6, 1.6, 0.5]} />
-        <meshPhysicalMaterial color="#e63b1f" roughness={0.35} clearcoat={0.6} />
-      </mesh>
-    </group>
-  );
-}
-
-export function Mountain() {
-  return (
-    <group>
-      <Piste />
-      <Range />
-      <Trees />
-      {GATE_T.map((t, i) => (
-        <Gate key={t} t={t} index={i} />
-      ))}
-      <FinishArch />
+      <Piste lowPower={lowPower} />
+      <Range lowPower={lowPower} />
+      <Forest lowPower={lowPower} />
+      <Gates />
     </group>
   );
 }

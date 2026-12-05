@@ -67,17 +67,45 @@ export function flakeSprite() {
  * Snow that glints: a standard PBR material plus a shader patch that adds tiny
  * sun-facing sparkles which flicker as the camera moves, like real snow crystals.
  */
+/**
+ * Photo-scanned snow from Poly Haven ("Snow 02", CC0): colour, normal and roughness
+ * maps at 1K. Loaded once and shared; the material shows the generated grain until
+ * they arrive.
+ */
+const loader = new THREE.TextureLoader();
+const scanned: Partial<Record<'map' | 'normalMap' | 'roughnessMap', THREE.Texture>> = {};
+function scannedSnow(kind: 'map' | 'normalMap' | 'roughnessMap') {
+  if (!scanned[kind]) {
+    const file = { map: 'snow_diff.jpg', normalMap: 'snow_nor_gl.jpg', roughnessMap: 'snow_rough.jpg' }[kind];
+    const tex = loader.load(`/assets/${file}`);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.anisotropy = 8;
+    if (kind === 'map') tex.colorSpace = THREE.SRGBColorSpace;
+    scanned[kind] = tex;
+  }
+  return scanned[kind]!;
+}
+
 export function makeSnowMaterial(opts: { repeat: number; vertexColors?: boolean }) {
-  const normalMap = snowNormalMap().clone();
-  normalMap.needsUpdate = true;
-  normalMap.repeat.set(opts.repeat, opts.repeat);
+  const tex = (kind: 'map' | 'normalMap' | 'roughnessMap') => {
+    const t = scannedSnow(kind).clone();
+    t.repeat.set(opts.repeat, opts.repeat);
+    t.needsUpdate = true;
+    // clones share the image; re-flag when the shared image finishes loading
+    scannedSnow(kind).addEventListener?.('update' as never, () => (t.needsUpdate = true));
+    return t;
+  };
   const mat = new THREE.MeshStandardMaterial({
     color: '#ffffff',
     vertexColors: opts.vertexColors ?? false,
-    roughness: 0.5,
+    roughness: 1,
     metalness: 0,
-    normalMap,
-    normalScale: new THREE.Vector2(0.22, 0.22),
+    normalMap: tex('normalMap'),
+    roughnessMap: tex('roughnessMap'),
+    normalScale: new THREE.Vector2(0.32, 0.32),
+    // Snow's albedo is ~0.9: lift it slightly so shaded foreground snow stays white, not brown.
+    emissive: new THREE.Color('#e9f0fa'),
+    emissiveIntensity: 0.12,
   });
   mat.onBeforeCompile = (shader) => {
     shader.vertexShader = shader.vertexShader

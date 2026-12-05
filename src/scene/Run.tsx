@@ -2,9 +2,12 @@ import { useEffect, useMemo, useRef } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
+import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { Mountain } from './Mountain';
 import { Skier, type SkierMotion } from './Skier';
 import { Tracks } from './Tracks';
+import { Spray } from './Spray';
+import { ski, debug } from './state';
 import { RUN_LENGTH, curvatureAt, pointAt } from './terrain';
 import { flakeSprite } from './materials';
 import { scroll } from '../scroll';
@@ -32,6 +35,32 @@ function Atmosphere() {
   }, []);
   useFrame(({ camera }) => sky.position.copy(camera.position));
   return <primitive object={sky} />;
+}
+
+/**
+ * Image-based lighting from a real snowy landscape (Poly Haven "Horn-Koppe Snow",
+ * CC0): soft sky and snow bounce light on everything, on top of the sun.
+ */
+function SnowLighting() {
+  const { gl, scene } = useThree();
+  useEffect(() => {
+    let alive = true;
+    const pmrem = new THREE.PMREMGenerator(gl);
+    new RGBELoader().load('/assets/sky_snow_1k.hdr', (hdr) => {
+      if (!alive) return;
+      hdr.mapping = THREE.EquirectangularReflectionMapping;
+      const env = pmrem.fromEquirectangular(hdr).texture;
+      scene.environment = env;
+      scene.environmentIntensity = 0.45;
+      hdr.dispose();
+      debug.envLoaded = true;
+    });
+    return () => {
+      alive = false;
+      pmrem.dispose();
+    };
+  }, [gl, scene]);
+  return null;
 }
 
 /** Falling snow with wind drift, drawn as soft round flakes. */
@@ -87,7 +116,8 @@ export function Run({ lowPower }: { lowPower: boolean }) {
   const skier = useRef<THREE.Group>(null);
   const sun = useRef<THREE.DirectionalLight>(null);
   const { camera, size, gl } = useThree();
-  const motion = useRef<SkierMotion>({ lean: 0, speed: 0 });
+  const motion = useRef<SkierMotion>({ lean: 0, speed: 0, counter: 0, plant: 0, plantSide: 1 });
+  const lastTurnSign = useRef(0);
   const lean = useRef({ angle: 0, vel: 0 });
   const lastT = useRef(0);
 
@@ -118,15 +148,40 @@ export function Run({ lowPower }: { lowPower: boolean }) {
     L.vel += ((target - L.angle) * 38 - L.vel * 9) * dt;
     L.angle += L.vel * dt;
     motion.current.lean = L.angle;
+    // A turn transition is where the curvature changes sign: plant the new inside pole.
+    const turnSign = Math.sign(kappa);
+    if (turnSign !== 0 && turnSign !== lastTurnSign.current && speed > 1) {
+      motion.current.plant = 1;
+      motion.current.plantSide = -turnSign > 0 ? 1 : -1;
+    }
+    lastTurnSign.current = turnSign || lastTurnSign.current;
+    motion.current.plant = Math.max(0, motion.current.plant - dt * 2.6);
 
+    const prevPos = ski.pos.clone();
     pointAt(t, tmpA);
     pointAt(Math.min(1, t + 0.004), tmpB);
     const dir = tmpB.clone().sub(tmpA).normalize();
+
+    // Publish the skier's state for the spray, the lens snow and the tests.
+    debug.frames++;
+    debug.lowPower = lowPower;
+    ski.t = t;
+    ski.vel.copy(tmpA).sub(prevPos).divideScalar(Math.max(dt, 1e-4));
+    if (ski.vel.length() > 60) ski.vel.setLength(60); // first frame / big jumps
+    ski.pos.copy(tmpA);
+    ski.dir.copy(dir);
+    ski.right.set(-dir.z, 0, dir.x).normalize();
+    ski.speed = speed;
+    ski.lean = L.angle;
+    // How hard the edges bite: needs speed and edge angle together.
+    ski.carve = THREE.MathUtils.clamp(speed / 16, 0, 1) * THREE.MathUtils.clamp(Math.abs(L.angle) / 0.35, 0.2, 1);
+    // Skis' heading relative to straight down the hill, for upper-body counter-rotation.
+    motion.current.counter = THREE.MathUtils.clamp(Math.atan2(dir.x, -dir.z), -0.8, 0.8);
     const camDir = pointAt(Math.min(1, t + 0.03)).sub(pointAt(Math.max(0, t - 0.02))).normalize();
 
     if (skier.current) {
       // Stand on the snow and pitch with the slope, so the skis lie flat on it.
-      skier.current.position.copy(tmpA).add(new THREE.Vector3(0, 0.03, 0));
+      skier.current.position.copy(tmpA).add(new THREE.Vector3(0, 0.09, 0));
       skier.current.scale.setScalar(1.4);
       skier.current.rotation.order = 'YXZ';
       skier.current.rotation.y = Math.atan2(-dir.x, -dir.z);
@@ -148,6 +203,7 @@ export function Run({ lowPower }: { lowPower: boolean }) {
     camera.position.lerp(camTarget, Math.min(1, dt * 6));
     lookTarget.copy(tmpA).addScaledVector(camDir, portrait ? 12 : 18).add(new THREE.Vector3(0, portrait ? -3.5 : -2.5, 0));
     camera.lookAt(lookTarget);
+    ski.camDistance = camera.position.distanceTo(tmpA);
 
     // The sun's shadow camera follows the skier so shadows stay crisp nearby.
     // One wide shadow area, centred ahead of the skier so everything on screen is
@@ -167,12 +223,13 @@ export function Run({ lowPower }: { lowPower: boolean }) {
   return (
     <>
       <Atmosphere />
+      <SnowLighting />
       <fog attach="fog" args={['#cfdced', 80, 560]} />
-      <hemisphereLight args={['#eef4ff', '#b7c6de', 1.1]} />
+      <hemisphereLight args={['#eef4ff', '#b7c6de', 0.6]} />
       <directionalLight
         ref={sun}
         intensity={3.0}
-        color="#fff4e6"
+        color="#ffffff"
         castShadow
         shadow-mapSize={lowPower ? [2048, 2048] : [4096, 4096]}
         shadow-bias={-0.00025}
@@ -185,8 +242,9 @@ export function Run({ lowPower }: { lowPower: boolean }) {
         shadow-camera-top={SHADOW_EXTENT}
         shadow-camera-bottom={-SHADOW_EXTENT}
       />
-      <Mountain />
-      <Tracks />
+      <Mountain lowPower={lowPower} />
+      <Tracks samples={lowPower ? 900 : 1600} />
+      <Spray lowPower={lowPower} />
       <Skier ref={skier} motion={motion} />
       <Snow count={lowPower ? 600 : 1800} />
     </>

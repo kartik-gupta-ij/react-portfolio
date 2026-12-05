@@ -5,6 +5,7 @@ import { Analytics } from '@vercel/analytics/react';
 import { Run } from './scene/Run';
 import { GATE_T, FINISH_T } from './scene/terrain';
 import { scroll } from './scroll';
+import { ScreenSnow } from './ui/ScreenSnow';
 import { chapters, profile, projects, skills, stats } from './content';
 
 /** Which overlay to show for a given run progress. */
@@ -50,6 +51,19 @@ function useLowPower() {
     return () => mq.removeEventListener('change', on);
   }, []);
   return small || weak;
+}
+
+/** True while the element is on screen; the 3D scene stops rendering when it isn't. */
+function useInView(ref: React.RefObject<HTMLElement>) {
+  const [visible, setVisible] = useState(true);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const io = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), { rootMargin: '100px' });
+    io.observe(el);
+    return () => io.disconnect();
+  }, [ref]);
+  return visible;
 }
 
 function Nav() {
@@ -117,6 +131,7 @@ export default function App() {
   const trackRef = useRef<HTMLElement>(null);
   const t = useRunProgress(trackRef);
   const lowPower = useLowPower();
+  const stageVisible = useInView(trackRef);
   const [reduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   useEffect(() => {
@@ -140,11 +155,18 @@ export default function App() {
       <main id="top">
         <section ref={trackRef} className="track" aria-label="Career run">
           <div className="stage">
-            <Canvas shadows dpr={lowPower ? [1, 1.5] : [1, 2]} camera={{ fov: 50, near: 0.1, far: 600, position: [0, 8, 12] }}>
+            <Canvas
+              shadows
+              frameloop={stageVisible ? 'always' : 'never'}
+              dpr={lowPower ? [1, 1.5] : [1, 2]}
+              gl={{ antialias: !lowPower, powerPreference: 'high-performance' }}
+              camera={{ fov: 50, near: 0.1, far: 6000, position: [0, 8, 12] }}
+            >
               <Suspense fallback={null}>
                 <Run lowPower={lowPower} />
               </Suspense>
             </Canvas>
+            <ScreenSnow active={stageVisible && !reduced} />
             <Overlay t={t} />
           </div>
         </section>
@@ -185,7 +207,8 @@ export default function App() {
           <p className="foot">{profile.name} · {profile.location}</p>
         </section>
       </main>
-      <Analytics />
+      {/* Vercel's analytics script only exists on Vercel; loading it locally 404s. */}
+      {/\.vercel\.app$/.test(window.location.hostname) && <Analytics />}
     </>
   );
 }
