@@ -6,7 +6,6 @@ import { Run } from './scene/Run';
 import { GATE_T, FINISH_T } from './scene/terrain';
 import { scroll } from './scroll';
 import { ScreenSnow } from './ui/ScreenSnow';
-import { debug } from './scene/state';
 import { setSound } from './ui/sound';
 import { chapters, profile, projects, skills, stats } from './content';
 
@@ -98,7 +97,6 @@ function Nav() {
       <div className="nav-links">
         <a href="#work">Work</a>
         <a href="#skills">Skills</a>
-        <a href={profile.blog}>Blog</a>
         <a href="/Kartik_Gupta.pdf" target="_blank" rel="noreferrer" className="keep">Resume</a>
         <SoundToggle />
         <a href={`mailto:${profile.email}`} className="nav-cta">Contact</a>
@@ -107,7 +105,7 @@ function Nav() {
   );
 }
 
-function Overlay({ t, lap }: { t: number; lap: number }) {
+function Overlay({ t }: { t: number }) {
   const stage = stageFor(t);
   return (
     <div className="overlay" aria-live="polite">
@@ -142,7 +140,6 @@ function Overlay({ t, lap }: { t: number; lap: number }) {
       </section>
 
       <ol className="rail" aria-label="Run progress">
-        {lap > 1 && <li className="lap">Lap {lap}</li>}
         {chapters.map((c, i) => (
           <li key={c.org} className={t >= GATE_T[i] - 0.075 ? 'passed' : ''}>
             <span className="dot" />
@@ -161,29 +158,16 @@ export default function App() {
   const stageVisible = useInView(trackRef);
   const [reduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
-  const [lap, setLap] = useState(1);
-  const [whiteout, setWhiteout] = useState(0);
   const [rewinding, setRewinding] = useState(false);
 
   useEffect(() => {
     if (reduced) return;
-    // Endless run: the page wraps from the bottom back to the top (and the other way),
-    // so the run starts again as the next lap on the same layout. No new content is
-    // created, so the page never grows or slows down.
-    const lenis = new Lenis({ lerp: 0.12, infinite: true, syncTouch: true });
+    const lenis = new Lenis({ lerp: 0.12 });
     let last = window.scrollY;
     let rewindTimer = 0;
     lenis.on('scroll', (l: Lenis) => {
       const jump = l.scroll - last;
-      if (Math.abs(jump) > l.limit * 0.5) {
-        // wrapped: through a snow whiteout into the next (or previous) lap
-        setLap((n) => {
-          const next = Math.max(1, n + (jump < 0 ? 1 : -1));
-          debug.lap = next;
-          return next;
-        });
-        setWhiteout((k) => k + 1);
-      } else if (jump < -0.5) {
+      if (jump < -0.5) {
         // going back up the hill: rewind look while the visitor scrolls upward
         setRewinding(true);
         window.clearTimeout(rewindTimer);
@@ -207,7 +191,6 @@ export default function App() {
   return (
     <>
       <Nav />
-      {whiteout > 0 && <div key={whiteout} className="whiteout" aria-hidden="true" />}
       <main id="top">
         <section ref={trackRef} className="track" aria-label="Career run">
           <div className={`stage ${rewinding ? 'rewinding' : ''}`}>
@@ -224,7 +207,7 @@ export default function App() {
             </Canvas>
             <ScreenSnow active={stageVisible && !reduced} />
             <div className="rewind-overlay" aria-hidden="true"><span>◀◀ Rewind</span></div>
-            <Overlay t={t} lap={lap} />
+            <Overlay t={t} />
           </div>
         </section>
 

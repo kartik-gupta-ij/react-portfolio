@@ -139,20 +139,10 @@ test.describe('ski run portfolio', () => {
     await page.waitForFunction(() => (window.__ski!.debug as { soundImpacts: number }).soundImpacts >= 2, null, { timeout: 5000 });
   });
 
-  test('endless run: past the bottom it loops to the top as the next lap; scrolling up rewinds', async ({ page }, info) => {
+  test('scrolling back up the hill shows the rewind look', async ({ page }, info) => {
     test.skip(info.project.name !== 'desktop-chrome', 'wheel input');
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight - window.innerHeight - 40));
-    await page.waitForTimeout(800);
     await page.mouse.move(500, 400);
-    for (let i = 0; i < 8; i++) {
-      await page.mouse.wheel(0, 200);
-      await page.waitForTimeout(40);
-    }
-    await page.waitForFunction(() => (window.__ski!.debug as { lap: number }).lap === 2, null, { timeout: 8000 });
-    await expect(page.locator('.rail .lap')).toHaveText('Lap 2');
-    expect(await page.evaluate(() => window.scrollY)).toBeLessThan(3000);
-    // ride down a little, then scroll back up: the rewind look appears while going up
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < 12; i++) {
       await page.mouse.wheel(0, 120);
       await page.waitForTimeout(30);
     }
@@ -160,6 +150,15 @@ test.describe('ski run portfolio', () => {
     await page.mouse.wheel(0, -150);
     await expect(page.locator('.stage.rewinding')).toHaveCount(1, { timeout: 2000 });
     await page.screenshot({ path: `${shots}/${info.project.name}-07-rewind.png` });
+  });
+
+  test('page does not loop: the bottom stays the bottom', async ({ page }) => {
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await page.waitForTimeout(1200);
+    const y = await page.evaluate(() => window.scrollY);
+    const max = await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+    expect(max - y).toBeLessThan(5);
+    await expect(page.locator('nav a', { hasText: 'Blog' })).toHaveCount(0);
   });
 
   test('frame rate stays usable', async ({ page }, info) => {

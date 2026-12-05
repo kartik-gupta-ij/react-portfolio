@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
-import { heightAt, pointAt } from './terrain';
+import { heightAt, pointAt, curvatureAt, fbm } from './terrain';
 import { snowNormalMap } from './materials';
 import { scroll } from '../scroll';
 import { debug } from './state';
@@ -54,9 +54,18 @@ export function Tracks({ samples = 1600 }: { samples?: number }) {
       const len = Math.hypot(fx, fz) || 1;
       const nx = -fz / len;
       const nz = fx / len;
+      // In a turn the outside ski carries most of the weight: its groove is cut deeper
+      // and its berm pushed higher; the inside ski leaves a lighter mark. Tipped hard on
+      // edge, both cuts get narrower. (Curvature < 0 is a left turn here.)
+      const bend = THREE.MathUtils.clamp(Math.abs(curvatureAt(t)) * 55, 0, 1);
+      const outsideSide = -Math.sign(curvatureAt(t)) || 1;
+      const chatter = (fbm(t * 900, 3.7) - 0.5) * 0.02; // tiny edge chatter in the line
       for (const side of [-1, 1]) {
-        PROFILE.forEach(([across, h], k) => {
-          const off = side * SKI_GAP + across * WIDTH;
+        const weight = side === outsideSide ? 1 + bend * 0.7 : 1 - bend * 0.45;
+        const narrow = 1 - bend * 0.3;
+        PROFILE.forEach(([across, h0], k) => {
+          const h = h0 * weight;
+          const off = side * SKI_GAP + across * WIDTH * narrow + chatter;
           const x = p.x + nx * off;
           const z = p.z + nz * off;
           // lifted so even the groove floor stays above the (coarser) terrain mesh

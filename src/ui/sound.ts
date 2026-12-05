@@ -14,10 +14,13 @@ import { ski, debug } from '../scene/state';
  */
 let ctx: AudioContext | null = null;
 let master: GainNode | null = null;
-let carveGain: GainNode | null = null;
-let carveFilter: BiquadFilterNode | null = null;
 let noise: AudioBuffer | null = null;
 let raf = 0;
+type Layer = { gain: GainNode; filter: BiquadFilterNode };
+let carve: Layer | null = null; // edges cutting snow
+let wind: Layer | null = null; // air rushing past at speed
+let dust: Layer | null = null; // powder spray settling
+let pan: StereoPannerNode | null = null;
 export const sound = { enabled: false, impacts: 0 };
 
 function noiseBuffer(c: AudioContext) {
@@ -33,6 +36,22 @@ function noiseBuffer(c: AudioContext) {
   return b;
 }
 
+function layer(c: AudioContext, type: BiquadFilterType, freq: number, q: number, dest: AudioNode): Layer {
+  const src = c.createBufferSource();
+  src.buffer = noise;
+  src.loop = true;
+  src.playbackRate.value = 0.9 + Math.random() * 0.2;
+  const filter = c.createBiquadFilter();
+  filter.type = type;
+  filter.frequency.value = freq;
+  filter.Q.value = q;
+  const gain = c.createGain();
+  gain.gain.value = 0;
+  src.connect(filter).connect(gain).connect(dest);
+  src.start(0, Math.random() * 1.5);
+  return { gain, filter };
+}
+
 export async function setSound(on: boolean) {
   sound.enabled = on;
   if (on) {
@@ -42,33 +61,38 @@ export async function setSound(on: boolean) {
       master = ctx.createGain();
       master.gain.value = 0.7;
       master.connect(ctx.destination);
-      // continuous carve hiss
-      const src = ctx.createBufferSource();
-      src.buffer = noise;
-      src.loop = true;
-      carveFilter = ctx.createBiquadFilter();
-      carveFilter.type = 'bandpass';
-      carveFilter.Q.value = 0.7;
-      carveFilter.frequency.value = 1200;
-      carveGain = ctx.createGain();
-      carveGain.gain.value = 0;
-      src.connect(carveFilter).connect(carveGain).connect(master);
-      src.start();
+      pan = ctx.createStereoPanner();
+      pan.connect(master);
+      carve = layer(ctx, 'bandpass', 1400, 0.8, pan);
+      dust = layer(ctx, 'highpass', 4500, 0.5, pan);
+      wind = layer(ctx, 'lowpass', 500, 0.4, master);
     }
     await ctx.resume();
     debug.soundState = ctx.state;
     const tick = () => {
-      if (!ctx || !carveGain || !carveFilter) return;
+      if (!ctx || !carve || !wind || !dust || !pan) return;
       const now = ctx.currentTime;
-      const bite = sound.enabled ? ski.carve : 0;
-      carveGain.gain.setTargetAtTime(bite * 0.22, now, 0.08);
-      carveFilter.frequency.setTargetAtTime(700 + bite * 2600, now, 0.1);
+      const on = sound.enabled ? 1 : 0;
+      // Everything follows the skier: edge bite drives the carve hiss and its
+      // brightness, ground speed drives the wind, and the amount of powder thrown
+      // (bite x speed) drives the fine dusty swish. The carve sits on the side
+      // the skis are tipped towards.
+      const bite = ski.carve * on;
+      const speed = Math.min(1, ski.speed / 25) * on;
+      const powder = bite * speed;
+      carve.gain.gain.setTargetAtTime(bite * 0.2, now, 0.06);
+      carve.filter.frequency.setTargetAtTime(800 + bite * 2400 + speed * 600, now, 0.08);
+      wind.gain.gain.setTargetAtTime(speed * 0.12, now, 0.25);
+      wind.filter.frequency.setTargetAtTime(300 + speed * 900, now, 0.3);
+      dust.gain.gain.setTargetAtTime(powder * 0.1, now, 0.15);
+      pan.pan.setTargetAtTime(Math.max(-0.6, Math.min(0.6, -ski.lean * 0.8)), now, 0.1);
+      debug.soundLevels = { carve: bite * 0.2, wind: speed * 0.12, dust: powder * 0.1 };
       raf = requestAnimationFrame(tick);
     };
     cancelAnimationFrame(raf);
     tick();
   } else if (ctx) {
-    carveGain?.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
+    for (const l of [carve, wind, dust]) l?.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.05);
     cancelAnimationFrame(raf);
     await ctx.suspend();
     debug.soundState = 'off';

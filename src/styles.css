@@ -95,7 +95,8 @@ html.lenis, html.lenis body { height: auto; }
   .nav { padding: 12px 16px; }
   .nav-links { gap: 14px; }
   .nav-links a:not(.nav-cta):not(.keep) { display: none; }
-  .intro { top: 13svh; left: 20px; right: 20px; }
+  .intro { top: 12svh; left: 20px; right: 20px; }
+  .intro::before { inset: -40px -20px -30px -20px; background: radial-gradient(ellipse at 40% 45%, rgba(246,248,252,.9), rgba(246,248,252,.55) 55%, transparent 80%); }
   .intro h1 { font-size: clamp(40px, 12vw, 60px); }
   .lede { font-size: 15px; }
   .scroll-hint { margin-top: 24px; }
@@ -138,15 +139,9 @@ html.lenis, html.lenis body { height: auto; }
 .sound-toggle:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 @media (max-width: 760px) { .sound-toggle span { display: none; } .sound-toggle { padding: 0 10px; } }
 
-/* Lap transition: a brief snow whiteout as the run loops back to the top. */
-.whiteout { position: fixed; inset: 0; z-index: 40; pointer-events: none; background: radial-gradient(circle at 50% 45%, rgba(255,255,255,.98), rgba(240,246,255,.92) 60%, rgba(225,235,250,.85)); animation: whiteout 1s ease-out forwards; }
-@keyframes whiteout { 0% { opacity: 0; } 25% { opacity: 1; } 100% { opacity: 0; } }
-.rail .lap { color: var(--ink); font-weight: 600; letter-spacing: .04em; }
-
 /* Scrolling back up the hill plays like a rewind. */
 .stage canvas { transition: filter .25s; }
 .stage.rewinding canvas { filter: saturate(.55) contrast(1.08) brightness(1.04) hue-rotate(-8deg); }
 .rewind-overlay { position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity .2s; background: repeating-linear-gradient(0deg, rgba(20,30,50,.06) 0 2px, transparent 2px 5px); }
 .rewind-overlay span { position: absolute; top: 84px; right: clamp(16px, 4vw, 40px); font-size: 12px; letter-spacing: .2em; text-transform: uppercase; color: var(--ink); background: rgba(255,255,255,.75); padding: 6px 10px; border-radius: 6px; }
 .stage.rewinding .rewind-overlay { opacity: 1; }
-@media (prefers-reduced-motion: reduce) { .whiteout { display: none; } }

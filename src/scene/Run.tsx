@@ -184,7 +184,7 @@ export function Run({ lowPower }: { lowPower: boolean }) {
 
     if (skier.current) {
       // Stand on the snow and pitch with the slope, so the skis lie flat on it.
-      skier.current.position.copy(tmpA).add(new THREE.Vector3(0, 0.06, 0)); // skis ride on top of the track grooves
+      skier.current.position.copy(tmpA); // ski soles sit exactly on the snow surface (fitted in SkierModel)
       skier.current.scale.setScalar(1.4);
       skier.current.rotation.order = 'YXZ';
       skier.current.rotation.y = Math.atan2(-dir.x, -dir.z);
@@ -209,8 +209,10 @@ export function Run({ lowPower }: { lowPower: boolean }) {
     const intro = 1 - THREE.MathUtils.smoothstep(t, 0.0, 0.045);
     if (intro > 0) {
       const side = new THREE.Vector3(-dir.z, 0, dir.x).normalize();
-      const front = tmpA.clone().addScaledVector(dir, portrait ? 6.5 : 5.2).addScaledVector(side, portrait ? 1.4 : 2.4).add(new THREE.Vector3(0, 1.5, 0));
-      const face = tmpA.clone().add(new THREE.Vector3(0, portrait ? 1.0 : 1.25, 0)).addScaledVector(side, portrait ? 0 : -0.9);
+      // On tall phone screens the headline fills the top, so look above the skier
+      // to place her in the lower half of the frame, full body in view.
+      const front = tmpA.clone().addScaledVector(dir, portrait ? 7.5 : 5.2).addScaledVector(side, portrait ? 1.6 : 2.4).add(new THREE.Vector3(0, portrait ? 2.2 : 1.5, 0));
+      const face = tmpA.clone().add(new THREE.Vector3(0, portrait ? 3.4 : 1.25, 0)).addScaledVector(side, portrait ? 0.3 : -0.9);
       const k = intro * intro * (3 - 2 * intro);
       camTarget.lerp(front, k);
       lookTarget.lerp(face, k);
@@ -218,6 +220,9 @@ export function Run({ lowPower }: { lowPower: boolean }) {
     camera.position.lerp(camTarget, Math.min(1, dt * 6));
     camera.lookAt(lookTarget);
     ski.camDistance = camera.position.distanceTo(tmpA);
+    // where the skier's feet are on screen (0..1), for the realism tests
+    const sp = tmpA.clone().project(camera);
+    debug.skierScreen = { x: (sp.x + 1) / 2, y: (1 - sp.y) / 2 };
 
     // The sun's shadow camera follows the skier so shadows stay crisp nearby.
     // One wide shadow area, centred ahead of the skier so everything on screen is

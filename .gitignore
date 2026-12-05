@@ -25,3 +25,4 @@ dist-ssr
 e2e-report
 test-results
 e2e/shots
+e2e/realism-report-*.json

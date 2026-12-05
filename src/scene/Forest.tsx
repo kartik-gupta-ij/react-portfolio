@@ -211,5 +211,6 @@ function merge(geos: THREE.BufferGeometry[]) {
 }
 
 export function Forest({ lowPower }: { lowPower: boolean }) {
-  return lowPower ? <SimpleForest max={260} /> : <RealForest max={360} />;
+  // Phones get the same realistic pines, fewer of them; the simple ones only stand in while loading.
+  return <RealForest max={lowPower ? 130 : 360} />;
 }

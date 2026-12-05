@@ -35,7 +35,11 @@ export const debug = {
   skierPhase: 0,
   soundImpacts: 0,
   skierRig: '',
-  lap: 1,
+  soundLevels: { carve: 0, wind: 0, dust: 0 },
+  /** Lowest ski sole minus the snow surface under it, in metres (per frame / worst seen). */
+  skiGap: 0,
+  skierScreen: { x: 0.5, y: 0.5 },
+  skiGapWorst: 0,
   soundState: 'off' as string,
 };
 

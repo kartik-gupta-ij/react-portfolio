@@ -5,7 +5,6 @@ export const profile = {
   email: 'kartikgupta7267@gmail.com',
   github: 'https://github.com/kartik-gupta-ij',
   linkedin: 'https://www.linkedin.com/in/kartik-gupta-ij/',
-  blog: '/blog',
   location: 'Lucknow, India',
   tagline: 'I ship AI into the real world, and stay on the call until it works.',
 };

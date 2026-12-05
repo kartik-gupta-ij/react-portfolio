@@ -24,9 +24,11 @@ function Powder({ count }: { count: number }) {
     const size = new Float32Array(count);
     // ground height where each grain was released, plus the z it was released at:
     // the slope is near-planar over the metre or two a grain travels
+    const grow = new Float32Array(count); // puffs expand as the powder disperses
+    const baseAlpha = new Float32Array(count);
     const ground0 = new Float32Array(count);
     const z0 = new Float32Array(count);
-    return { pos, vel, life, maxLife, alpha, size, ground0, z0, cursor: 0, carry: 0 };
+    return { pos, vel, life, maxLife, alpha, size, grow, baseAlpha, ground0, z0, cursor: 0, carry: 0 };
   }, [count]);
 
   const material = useMemo(
@@ -52,7 +54,8 @@ function Powder({ count }: { count: number }) {
             vec2 c = gl_PointCoord - 0.5;
             float d = length(c);
             if (d > 0.5) discard;
-            float soft = smoothstep(0.5, 0.05, d);
+            float soft = smoothstep(0.5, 0.0, d);
+            soft *= soft;
             // sunlit top, faintly blue underside, like backlit powder
             vec3 col = mix(vec3(0.80, 0.86, 0.95), vec3(1.0), smoothstep(0.3, -0.3, c.y));
             // tiny ice grains catch the sun: brighter core, soft halo
@@ -95,8 +98,20 @@ function Powder({ count }: { count: number }) {
       s.vel[i * 3] = ski.vel.x * 0.25 - ski.dir.x * backKick + ski.right.x * outward * lateral + (Math.random() - 0.5) * 0.6;
       s.vel[i * 3 + 1] = Math.max(0, ski.vel.y * 0.2) + lift;
       s.vel[i * 3 + 2] = ski.vel.z * 0.25 - ski.dir.z * backKick + ski.right.z * outward * lateral + (Math.random() - 0.5) * 0.6;
-      s.maxLife[i] = s.life[i] = 0.6 + Math.random() * 0.9;
-      s.size[i] = 0.025 + Math.random() * 0.06; // fine grains, not clumps
+      // Two kinds of powder: fine glittering grains, and soft dust puffs that hang in
+      // the air, spread out and fade, which is what reads as a powder cloud.
+      if (Math.random() < 0.3) {
+        s.maxLife[i] = s.life[i] = 1.2 + Math.random() * 1.4;
+        s.size[i] = 0.12 + Math.random() * 0.18;
+        s.grow[i] = 0.35 + Math.random() * 0.5;
+        s.baseAlpha[i] = 0.16 + Math.random() * 0.12;
+        s.vel[i * 3 + 1] *= 0.6;
+      } else {
+        s.maxLife[i] = s.life[i] = 0.6 + Math.random() * 0.9;
+        s.size[i] = 0.02 + Math.random() * 0.045;
+        s.grow[i] = 0;
+        s.baseAlpha[i] = 0.75;
+      }
       debug.sprayEmitted++;
     }
 
@@ -122,8 +137,10 @@ function Powder({ count }: { count: number }) {
         s.pos[ix + 1] = ground;
         s.vel[ix] = s.vel[ix + 1] = s.vel[ix + 2] = 0;
       }
+      s.size[i] += s.grow[i] * dt;
       const k = s.life[i] / s.maxLife[i];
-      s.alpha[i] = Math.min(1, k * 2.2) * 0.85;
+      // fade in quickly, fade out slowly as the dust thins
+      s.alpha[i] = Math.min(1, (1 - k) * 8) * Math.min(1, k * 1.8) * s.baseAlpha[i];
     }
     debug.sprayAlive = alive;
     const g = pts.geometry;
