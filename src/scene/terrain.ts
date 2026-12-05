@@ -66,23 +66,6 @@ export function pointAt(t: number, target = new THREE.Vector3()) {
   return target.set(x, heightAt(x, z), z);
 }
 
-/** Ridged multifractal noise: sharp crests like real alpine ridgelines. */
-export function ridged(x: number, z: number) {
-  let total = 0;
-  let amp = 0.5;
-  let freq = 1;
-  let weight = 1;
-  for (let i = 0; i < 6; i++) {
-    let n = 1 - Math.abs(smoothNoise(x * freq, z * freq) * 2 - 1);
-    n *= n * weight;
-    weight = THREE.MathUtils.clamp(n * 2, 0, 1);
-    total += n * amp;
-    amp *= 0.5;
-    freq *= 2.1;
-  }
-  return total;
-}
-
 /** Curvature of the slalom line at progress t (1 / turn radius, signed). */
 export function curvatureAt(t: number) {
   const e = 0.002;

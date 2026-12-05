@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import * as THREE from 'three';
-import { RUN_LENGTH, SLOPE, heightAt, trackX, fbm, ridged } from './terrain';
+import { RUN_LENGTH, SLOPE, heightAt, trackX, fbm } from './terrain';
+import { markLoaded } from './state';
 import { Forest } from './Forest';
 import { loadGulmarg, gulmargHeight, METRES_PER_UNIT } from './gulmarg';
 import { Gates } from './Gates';
@@ -50,8 +51,7 @@ function Piste({ lowPower }: { lowPower: boolean }) {
 /**
  * The surrounding range, from real elevation data around Gulmarg (see gulmarg.ts).
  * Close to the piste the valley stays groomed; away from it the real ridgelines rise,
- * with snowfields on gentle ground and bare rock on the steep faces. Until the
- * heightmap has loaded, a procedural range of the same scale stands in.
+ * with snowfields on gentle ground and bare rock on the steep faces.
  */
 function Range({ lowPower }: { lowPower: boolean }) {
   const [real, setReal] = useState<Float32Array | null>(null);
@@ -65,14 +65,15 @@ function Range({ lowPower }: { lowPower: boolean }) {
     };
   }, []);
 
-  const { geometry, material } = useMemo(() => {
+  const built = useMemo(() => {
+    if (!real) return null;
     const size = 2600;
     const seg = lowPower ? 170 : 300;
     const geo = new THREE.PlaneGeometry(size, size, seg, seg);
     geo.rotateX(-Math.PI / 2);
     geo.translate(0, 0, -RUN_LENGTH / 2 - 500);
     const pos = geo.attributes.position as THREE.BufferAttribute;
-    const base = real ? gulmargHeight(real, 0, 0) : 0;
+    const base = gulmargHeight(real, 0, 0);
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
       const z = pos.getZ(i);
@@ -81,21 +82,20 @@ function Range({ lowPower }: { lowPower: boolean }) {
       const side = THREE.MathUtils.smoothstep(off - 45, 0, 200);
       const farRidge = THREE.MathUtils.smoothstep(ahead, 300, 900);
       const lift = Math.max(side, farRidge);
-      let relief: number;
-      if (real) {
-        // real relief relative to the start of the run, in scene units
-        relief = Math.max(0, (gulmargHeight(real, x, z) - base) / METRES_PER_UNIT + 140) + fbm(x * 0.05, z * 0.05) * 4;
-      } else {
-        relief = ridged(x * 0.0035 + 3.1, z * 0.0035 + 7.7) * 560;
-      }
+      // real relief relative to the start of the run, in scene units
+      const relief = Math.max(0, (gulmargHeight(real!, x, z) - base) / METRES_PER_UNIT + 140) + fbm(x * 0.05, z * 0.05) * 4;
       const valley = -ahead * 0.45;
       pos.setY(i, z * SLOPE - 30 + valley + relief * lift);
     }
     paintBySlope(geo, 0.36, 0.6);
     return { geometry: geo, material: makeSnowMaterial({ repeat: 200, vertexColors: true }) };
   }, [lowPower, real]);
-  useEffect(() => () => geometry.dispose(), [geometry]);
-  return <mesh geometry={geometry} material={material} receiveShadow />;
+  useEffect(() => {
+    if (built) markLoaded('terrain');
+    return () => built?.geometry.dispose();
+  }, [built]);
+  if (!built) return null; // the loading screen covers this; no stand-in range
+  return <mesh geometry={built.geometry} material={built.material} receiveShadow />;
 }
 
 export function Mountain({ lowPower }: { lowPower: boolean }) {

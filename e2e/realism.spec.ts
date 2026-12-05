@@ -94,6 +94,7 @@ test('realism score across the run', async ({ page }, info) => {
   await page.goto('/');
   console.log('[realism] loaded');
   await page.waitForFunction(() => window.__ski?.debug && (window.__ski.debug as { skierModel: string }).skierModel === 'skiing-lady', null, { timeout: 40_000 });
+  await page.waitForFunction(() => window.__ski?.loaded?.warm === true, null, { timeout: 40_000 });
   console.log('[realism] skier ready');
   await page.getByRole('button', { name: /turn sound on/i }).click();
   console.log('[realism] sound on');

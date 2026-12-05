@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { RUN_LENGTH, heightAt, trackX } from './terrain';
-import { debug } from './state';
+import { debug, markLoaded } from './state';
 
 type Variant = {
   tree: THREE.Group & { update: (t: number) => void };
@@ -104,6 +104,7 @@ function RealForest({ max }: { max: number }) {
       const tris = out.reduce((n, v) => n + (v.branches.geometry.index?.count ?? 0) / 3 + (v.leaves.geometry.index?.count ?? 0) / 3, 0);
       debug.treeTrisPerVariantSet = Math.round(tris);
       setVariants(out);
+      markLoaded('trees');
     });
     return () => {
       alive = false;
@@ -138,7 +139,7 @@ function RealForest({ max }: { max: number }) {
     });
   }, [variants, spots]);
 
-  if (!meshes) return <SimpleForest max={max} />;
+  if (!meshes) return null; // the loading screen covers this; no stand-in trees
   return (
     <group>
       {meshes.map((g, i) => (
@@ -151,66 +152,7 @@ function RealForest({ max }: { max: number }) {
   );
 }
 
-/** Lightweight conifers for phones (and while the detailed trees load). */
-function SimpleForest({ max }: { max: number }) {
-  const spots = useTreeSpots(max);
-  const { tiers, caps, trunk } = useMemo(() => {
-    const tierGeos: THREE.BufferGeometry[] = [];
-    const capGeos: THREE.BufferGeometry[] = [];
-    [
-      [1.35, 2.4, 1.7],
-      [1.05, 2.1, 3.0],
-      [0.75, 1.9, 4.2],
-      [0.45, 1.5, 5.3],
-    ].forEach(([r, h, y]) => {
-      tierGeos.push(new THREE.ConeGeometry(r, h, 10, 1).translate(0, y, 0));
-      capGeos.push(new THREE.ConeGeometry(r * 0.8, h * 0.38, 10, 1).translate(0, y + h * 0.32, 0));
-    });
-    return { tiers: merge(tierGeos), caps: merge(capGeos), trunk: new THREE.CylinderGeometry(0.12, 0.2, 1.4, 6).translate(0, 0.6, 0) };
-  }, []);
-  const setMatrices = (mesh: THREE.InstancedMesh | null) => {
-    if (!mesh) return;
-    const m = new THREE.Matrix4();
-    spots.forEach((sp, i) => {
-      m.compose(sp.pos, new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), sp.yaw), new THREE.Vector3().setScalar(1.6 * sp.size));
-      mesh.setMatrixAt(i, m);
-    });
-    mesh.instanceMatrix.needsUpdate = true;
-    mesh.computeBoundingSphere();
-  };
-  return (
-    <group>
-      <instancedMesh ref={setMatrices} args={[trunk, undefined, spots.length]} castShadow>
-        <meshStandardMaterial color="#3a2a1e" roughness={1} />
-      </instancedMesh>
-      <instancedMesh ref={setMatrices} args={[tiers, undefined, spots.length]} castShadow receiveShadow>
-        <meshStandardMaterial color="#24503a" roughness={0.95} />
-      </instancedMesh>
-      <instancedMesh ref={setMatrices} args={[caps, undefined, spots.length]} castShadow receiveShadow>
-        <meshStandardMaterial color="#f4f8ff" roughness={0.6} />
-      </instancedMesh>
-    </group>
-  );
-}
-
-function merge(geos: THREE.BufferGeometry[]) {
-  const parts = geos.map((g) => g.toNonIndexed());
-  const total = parts.reduce((n, g) => n + g.attributes.position.count, 0);
-  const pos = new Float32Array(total * 3);
-  const nrm = new Float32Array(total * 3);
-  let o = 0;
-  parts.forEach((g) => {
-    pos.set(g.attributes.position.array as Float32Array, o * 3);
-    nrm.set(g.attributes.normal.array as Float32Array, o * 3);
-    o += g.attributes.position.count;
-  });
-  const out = new THREE.BufferGeometry();
-  out.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-  out.setAttribute('normal', new THREE.BufferAttribute(nrm, 3));
-  return out;
-}
-
 export function Forest({ lowPower }: { lowPower: boolean }) {
-  // Phones get the same realistic pines, fewer of them; the simple ones only stand in while loading.
+  // Phones get the same realistic pines, fewer of them.
   return <RealForest max={lowPower ? 130 : 360} />;
 }

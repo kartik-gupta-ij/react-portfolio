@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { fbm } from './terrain';
+import { markLoaded } from './state';
 
 /**
  * Textures generated in code (no downloads): a fine snow-grain normal map and a
@@ -68,26 +69,30 @@ export function flakeSprite() {
  * sun-facing sparkles which flicker as the camera moves, like real snow crystals.
  */
 /**
- * Photo-scanned snow from Poly Haven ("Snow 02", CC0): colour, normal and roughness
- * maps at 1K. Loaded once and shared; the material shows the generated grain until
- * they arrive.
+ * Photo-scanned snow from Poly Haven ("Snow 02", CC0): normal and roughness maps at
+ * 1K (its colour map is not used: the scan is trampled, grey snow). Loaded once and
+ * shared; the loading screen waits for both.
  */
 const loader = new THREE.TextureLoader();
-const scanned: Partial<Record<'map' | 'normalMap' | 'roughnessMap', THREE.Texture>> = {};
-function scannedSnow(kind: 'map' | 'normalMap' | 'roughnessMap') {
+type Kind = 'normalMap' | 'roughnessMap';
+const scanned: Partial<Record<Kind, THREE.Texture>> = {};
+let texturesIn = 0;
+function scannedSnow(kind: Kind) {
   if (!scanned[kind]) {
-    const file = { map: 'snow_diff.jpg', normalMap: 'snow_nor_gl.jpg', roughnessMap: 'snow_rough.jpg' }[kind];
-    const tex = loader.load(`/assets/${file}`);
+    const file = { normalMap: 'snow_nor_gl.jpg', roughnessMap: 'snow_rough.jpg' }[kind];
+    const tex = loader.load(`/assets/${file}`, () => {
+      texturesIn++;
+      if (texturesIn === 2) markLoaded('textures');
+    });
     tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
     tex.anisotropy = 8;
-    if (kind === 'map') tex.colorSpace = THREE.SRGBColorSpace;
     scanned[kind] = tex;
   }
   return scanned[kind]!;
 }
 
 export function makeSnowMaterial(opts: { repeat: number; vertexColors?: boolean }) {
-  const tex = (kind: 'map' | 'normalMap' | 'roughnessMap') => {
+  const tex = (kind: Kind) => {
     const t = scannedSnow(kind).clone();
     t.repeat.set(opts.repeat, opts.repeat);
     t.needsUpdate = true;

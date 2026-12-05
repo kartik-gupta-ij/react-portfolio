@@ -7,6 +7,7 @@ import { GATE_T, FINISH_T } from './scene/terrain';
 import { scroll } from './scroll';
 import { ScreenSnow } from './ui/ScreenSnow';
 import { setSound } from './ui/sound';
+import { Loader, useAssetsReady } from './ui/Loader';
 import { chapters, profile, projects, skills, stats } from './content';
 
 /** Which overlay to show for a given run progress. */
@@ -159,10 +160,13 @@ export default function App() {
   const [reduced] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
 
   const [rewinding, setRewinding] = useState(false);
+  const ready = useAssetsReady();
 
   useEffect(() => {
     if (reduced) return;
     const lenis = new Lenis({ lerp: 0.12 });
+    lenisRef.current = lenis;
+    if (!readyRef.current) lenis.stop();
     let last = window.scrollY;
     let rewindTimer = 0;
     lenis.on('scroll', (l: Lenis) => {
@@ -188,8 +192,20 @@ export default function App() {
     };
   }, [reduced]);
 
+  const lenisRef = useRef<Lenis | null>(null);
+  const readyRef = useRef(false);
+  useEffect(() => {
+    readyRef.current = ready;
+    document.documentElement.classList.toggle('is-loading', !ready);
+    if (ready) {
+      window.scrollTo(0, 0);
+      lenisRef.current?.start();
+    }
+  }, [ready]);
+
   return (
     <>
+      <Loader ready={ready} />
       <Nav />
       <main id="top">
         <section ref={trackRef} className="track" aria-label="Career run">

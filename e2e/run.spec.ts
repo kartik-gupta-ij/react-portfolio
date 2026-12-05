@@ -38,11 +38,25 @@ test.describe('ski run portfolio', () => {
       if (m.type() === 'error') errors.push(m.text());
     });
     await page.goto('/');
+    // the loading screen holds until every real asset is in and shaders are compiled
+    await page.waitForFunction(() => window.__ski?.loaded?.warm === true, null, { timeout: 40_000 });
+    await expect(page.locator('.loader')).toHaveCount(0, { timeout: 5000 });
     await page.waitForFunction(() => (window.__ski?.debug.frames ?? 0) > 20, null, { timeout: 30_000 });
   });
 
   test.afterEach(() => {
     expect(errors, `console errors: ${errors.join(' | ')}`).toEqual([]);
+  });
+
+  test('loading screen: shown first, then removed; no stand-in assets', async ({ page }) => {
+    await page.goto('/');
+    await expect(page.locator('.loader')).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.classList.contains('is-loading'))).toBe(true);
+    await page.waitForFunction(() => window.__ski?.loaded?.warm === true, null, { timeout: 40_000 });
+    await expect(page.locator('.loader')).toHaveCount(0, { timeout: 5000 });
+    expect(await page.evaluate(() => document.documentElement.classList.contains('is-loading'))).toBe(false);
+    const res = await page.request.get('/assets/snow_diff.jpg');
+    expect(res.status() === 404 || !(res.headers()['content-type'] ?? '').includes('image')).toBe(true);
   });
 
   test('loads, renders the 3D scene and shows the intro', async ({ page }, info) => {
@@ -223,7 +237,7 @@ test.describe('reduced motion', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
     expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(true);
-    await page.waitForFunction(() => (window.__ski?.debug.frames ?? 0) > 20, null, { timeout: 30_000 });
+    await page.waitForFunction(() => window.__ski?.loaded?.warm === true, null, { timeout: 40_000 });
     await scrollRunTo(page, 0.5);
     await page.waitForTimeout(1500);
     expect(await page.evaluate(() => document.documentElement.classList.contains('lenis'))).toBe(false);

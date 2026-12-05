@@ -3,8 +3,16 @@ import { useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
-import { Skier, type SkierMotion } from './Skier';
-import { debug, ski } from './state';
+import { debug, ski, markLoaded } from './state';
+
+/** Shared motion state written by the run each frame. */
+export type SkierMotion = {
+  lean: number;
+  speed: number;
+  counter: number;
+  plant: number;
+  plantSide: number;
+};
 import { RUN_LENGTH, TURN_FREQ, heightAt } from './terrain';
 
 /**
@@ -15,7 +23,7 @@ import { RUN_LENGTH, TURN_FREQ, heightAt } from './terrain';
  * The baked cycle supplies the realistic body mechanics; on top of it the run adds
  * what the cycle can't know: the carving lean that balances each turn (from speed
  * and curvature), chest counter-rotation toward the fall line, and a cycle tempo
- * that follows ground speed. Until the model has loaded, the simple skier stands in.
+ * that follows ground speed.
  */
 const TARGET_HEIGHT = 1.78;
 const hipsWorld = new THREE.Vector3();
@@ -48,6 +56,7 @@ export function SkierModel({ motion }: { motion: React.MutableRefObject<SkierMot
       .then((g) => {
         if (alive) setGltf(g);
         debug.skierModel = 'skiing-lady';
+        markLoaded('skier');
       })
       .catch(() => (debug.skierModel = 'fallback'));
     return () => {
@@ -55,7 +64,7 @@ export function SkierModel({ motion }: { motion: React.MutableRefObject<SkierMot
     };
   }, []);
 
-  if (!gltf) return <Skier motion={motion} />;
+  if (!gltf) return null; // the loading screen covers this; no stand-in skier
   return <LoadedSkier gltf={gltf} motion={motion} />;
 }
 

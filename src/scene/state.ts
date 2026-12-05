@@ -48,10 +48,39 @@ export const lens = { forced: 0 };
 
 declare global {
   interface Window {
-    __ski?: { ski: typeof ski; debug: typeof debug; splash: (n?: number) => void };
+    __ski?: { ski: typeof ski; debug: typeof debug; splash: (n?: number) => void; loaded?: Record<string, boolean> };
   }
 }
 
 if (typeof window !== 'undefined') {
   window.__ski = { ski, debug, splash: (n = 1) => void (lens.forced += n) };
 }
+
+/**
+ * Asset loading. The page shows a loading screen until every real asset is in and
+ * the shaders have been compiled, so the scene appears once, complete, with no
+ * stand-ins swapping out and no first-frame stutter.
+ */
+export type AssetKey = 'skier' | 'terrain' | 'trees' | 'textures' | 'env' | 'warm';
+export const ASSET_LABELS: Record<AssetKey, string> = {
+  skier: 'Skier',
+  terrain: 'Gulmarg terrain',
+  trees: 'Forest',
+  textures: 'Snow',
+  env: 'Light',
+  warm: 'Preparing the slope',
+};
+export const loaded: Record<AssetKey, boolean> = { skier: false, terrain: false, trees: false, textures: false, env: false, warm: false };
+const listeners = new Set<() => void>();
+export function markLoaded(key: AssetKey) {
+  if (loaded[key]) return;
+  loaded[key] = true;
+  listeners.forEach((l) => l());
+}
+export function onLoaded(l: () => void) {
+  listeners.add(l);
+  return () => void listeners.delete(l);
+}
+export const assetsReadyForWarmup = () => loaded.skier && loaded.terrain && loaded.trees && loaded.textures && loaded.env;
+
+if (typeof window !== 'undefined' && window.__ski) window.__ski.loaded = loaded;

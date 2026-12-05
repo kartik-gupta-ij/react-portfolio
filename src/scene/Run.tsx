@@ -4,11 +4,10 @@ import * as THREE from 'three';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { Mountain } from './Mountain';
-import { type SkierMotion } from './Skier';
-import { SkierModel } from './RealSkier';
+import { SkierModel, type SkierMotion } from './RealSkier';
 import { Tracks } from './Tracks';
 import { Spray } from './Spray';
-import { ski, debug } from './state';
+import { ski, debug, markLoaded, onLoaded, assetsReadyForWarmup } from './state';
 import { RUN_LENGTH, curvatureAt, pointAt, heightAt } from './terrain';
 import { flakeSprite } from './materials';
 import { scroll } from '../scroll';
@@ -55,12 +54,36 @@ function SnowLighting() {
       scene.environmentIntensity = 0.45;
       hdr.dispose();
       debug.envLoaded = true;
+      markLoaded('env');
     });
     return () => {
       alive = false;
       pmrem.dispose();
     };
   }, [gl, scene]);
+  return null;
+}
+
+/**
+ * Once every asset is in, compile all shaders off-screen and let two frames render
+ * behind the loading screen, so the reveal has no first-frame hitch.
+ */
+function Warmup() {
+  const { gl, scene, camera } = useThree();
+  useEffect(() => {
+    let done = false;
+    const tryWarm = () => {
+      if (done || !assetsReadyForWarmup()) return;
+      done = true;
+      requestAnimationFrame(() => {
+        gl.compile(scene, camera);
+        requestAnimationFrame(() => requestAnimationFrame(() => markLoaded('warm')));
+      });
+    };
+    const off = onLoaded(tryWarm);
+    tryWarm();
+    return off;
+  }, [gl, scene, camera]);
   return null;
 }
 
@@ -254,6 +277,7 @@ export function Run({ lowPower }: { lowPower: boolean }) {
     <>
       <Atmosphere />
       <SnowLighting />
+      <Warmup />
       <fog attach="fog" args={['#d3deec', 120, 1900]} />
       <hemisphereLight args={['#eef4ff', '#b7c6de', 0.6]} />
       <directionalLight
